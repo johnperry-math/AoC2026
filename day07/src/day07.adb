@@ -56,6 +56,32 @@ procedure Day07 is
       end case;
    end record;
 
+   function New_Exact (X, Y : Integer) return Instruction
+   is (Exact, Exact_Location'(X, Y));
+
+   function New_Offset
+     (Relative_To : String; Dx, Dy : Integer) return Instruction
+   is (Offset, UBS.To_Unbounded_String (Relative_To), Dx, Dy);
+
+   function New_Between (First, Second : String) return Instruction
+   is (Between,
+       UBS.To_Unbounded_String (if First < Second then First else Second),
+       UBS.To_Unbounded_String (if First < Second then Second else First));
+
+   function New_Edge (Midpoint, Opposite : String) return Instruction
+   is (Edge,
+       UBS.To_Unbounded_String (Midpoint),
+       UBS.To_Unbounded_String (Opposite));
+
+   function New_Equal (Equivalent : String) return Instruction
+   is (Equal, [Equivalent]);
+
+   function New_Equal (Equivalents : String_Set) return Instruction
+   is (Equal, Equivalents);
+
+   function Same_Offset_Delta (Left, Right : Instruction) return Boolean
+   is (Left.Dx = Right.Dx and then Left.Dy = Right.Dy);
+
    function "<" (Left, Right : String_Set) return Boolean is
       Left_Cursor  : String_Sets.Cursor := Left.Iterate.First;
       Right_Cursor : String_Sets.Cursor := Right.Iterate.First;
@@ -197,23 +223,14 @@ procedure Day07 is
             case Line (Position + 4) is
                when '-' | '+' =>
                   declare
-                     dX, dY : Integer;
+                     Dx, Dy : Integer;
                   begin
                      Int_IO.Get
-                       (Line (Position + 4 .. Line'Last), dX, Position);
+                       (Line (Position + 4 .. Line'Last), Dx, Position);
                      Int_IO.Get
-                       (Line (Position + 2 .. Line'Last), dY, Position);
-                     declare
-                        Relative_To : constant String :=
-                          Line (Position + 7 .. Line'Last);
-                     begin
-                        New_Instruction :=
-                          Instruction'
-                            (Offset,
-                             UBS.To_Unbounded_String (Relative_To),
-                             dX,
-                             dY);
-                     end;
+                       (Line (Position + 2 .. Line'Last), Dy, Position);
+                     New_Instruction :=
+                       New_Offset (Line (Position + 7 .. Line'Last), Dx, Dy);
                   end;
 
                when 'b'       =>
@@ -226,11 +243,7 @@ procedure Day07 is
                      Second       : constant String :=
                        Line (End_Of_First + 5 .. Line'Last);
                   begin
-                     New_Instruction :=
-                       Instruction'
-                         (Between,
-                          UBS.To_Unbounded_String (First),
-                          UBS.To_Unbounded_String (Second));
+                     New_Instruction := New_Between (First, Second);
                   end;
 
                when 'a'       =>
@@ -241,8 +254,7 @@ procedure Day07 is
                        (Line (Position + 7 .. Line'Last), X, Position);
                      Int_IO.Get
                        (Line (Position + 2 .. Line'Last), Y, Position);
-                     New_Instruction :=
-                       Instruction'(Exact, Exact_Location'(X, Y));
+                     New_Instruction := New_Exact (X, Y);
                   end;
 
                when others    =>
@@ -250,37 +262,29 @@ procedure Day07 is
             end case;
             Add (Location, New_Instruction, Result);
             case New_Instruction.Kind is
-               when Exact        =>
+               when Edge | Equal | Exact =>
+                  --  these either don't exist yet or don'd need
+                  --  a corresponding inverse
                   null;
 
-               when Offset       =>
+               when Offset               =>
                   Add
                     (UBS.To_String (New_Instruction.Relative_To),
-                     Instruction'
-                       (Offset,
-                        UBS.To_Unbounded_String (Location),
-                        -New_Instruction.Dx,
-                        -New_Instruction.Dy),
+                     New_Offset
+                       (Location, -New_Instruction.Dx, -New_Instruction.Dy),
                      Result);
 
-               when Between      =>
+               when Between              =>
                   Add
                     (UBS.To_String (New_Instruction.First),
-                     Instruction'
-                       (Kind     => Edge,
-                        Midpoint => UBS.To_Unbounded_String (Location),
-                        Opposite => New_Instruction.Second),
+                     New_Edge
+                       (Location, UBS.To_String (New_Instruction.Second)),
                      Result);
                   Add
                     (UBS.To_String (New_Instruction.Second),
-                     Instruction'
-                       (Kind     => Edge,
-                        Midpoint => UBS.To_Unbounded_String (Location),
-                        Opposite => New_Instruction.First),
+                     New_Edge
+                       (Location, UBS.To_String (New_Instruction.First)),
                      Result);
-
-               when Edge | Equal =>
-                  null;
 
             end case;
          end;
@@ -316,6 +320,114 @@ procedure Day07 is
       end case;
    end record;
 
+   function New_Location (X, Y : Integer) return Maybe_Location
+   is (True, Exact_Location'(X, Y));
+
+   function Locate
+     (Name           : String;
+      Dictionary     : String_To_Instruction_Map;
+      Passed_Through : String_Set;
+      Inset          : Natural := 0) return Maybe_Location;
+
+   function Locate_Offset
+     (Dictionary     : String_To_Instruction_Map;
+      Definition     : Instruction;
+      Passed_Through : String_Set;
+      Inset          : Natural) return Maybe_Location
+   is
+      Result : Maybe_Location;
+   begin
+      if Dictionary.Contains (UBS.To_String (Definition.Relative_To))
+        and then
+          not Passed_Through.Contains (UBS.To_String (Definition.Relative_To))
+      then
+         declare
+            Source : constant Maybe_Location :=
+              Locate
+                (UBS.To_String (Definition.Relative_To),
+                 Dictionary,
+                 Passed_Through,
+                 Inset + 1);
+         begin
+            if Source.Has_Value then
+               Result :=
+                 New_Location
+                   (Source.Location.X + Definition.Dx,
+                    Source.Location.Y + Definition.Dy);
+            end if;
+         end;
+      end if;
+      return Result;
+   end Locate_Offset;
+
+   function Locate_Between
+     (Dictionary     : String_To_Instruction_Map;
+      Definition     : Instruction;
+      Passed_Through : String_Set;
+      Inset          : Natural) return Maybe_Location
+   is
+      Result : Maybe_Location;
+   begin
+      if Dictionary.Contains (UBS.To_String (Definition.First))
+        and then Dictionary.Contains (UBS.To_String (Definition.Second))
+        and then not Passed_Through.Contains (UBS.To_String (Definition.First))
+        and then
+          not Passed_Through.Contains (UBS.To_String (Definition.Second))
+      then
+         declare
+            First_Location  : constant Maybe_Location :=
+              Locate
+                (UBS.To_String (Definition.First),
+                 Dictionary,
+                 Passed_Through,
+                 Inset + 1);
+            Second_Location : constant Maybe_Location :=
+              Locate
+                (UBS.To_String (Definition.Second),
+                 Dictionary,
+                 Passed_Through,
+                 Inset + 1);
+         begin
+            if First_Location.Has_Value and then Second_Location.Has_Value then
+               Result :=
+                 Maybe_Location'
+                   (Has_Value => True,
+                    Location  =>
+                      ((First_Location.Location.X + Second_Location.Location.X)
+                       / 2,
+                       (First_Location.Location.Y + Second_Location.Location.Y)
+                       / 2));
+            end if;
+         end;
+      end if;
+      return Result;
+   end Locate_Between;
+
+   function Locate_Equal
+     (Dictionary     : String_To_Instruction_Map;
+      Definition     : Instruction;
+      Passed_Through : String_Set;
+      Inset          : Positive) return Maybe_Location
+   is
+      Result : Maybe_Location;
+   begin
+      for Other of Definition.Equivalents when not Result.Has_Value loop
+         if Dictionary.Contains (Other)
+           and then not Passed_Through.Contains (Other)
+         then
+            declare
+               Source : constant Maybe_Location :=
+                 Locate (Other, Dictionary, Passed_Through, Inset + 1);
+            begin
+               if Source.Has_Value then
+                  Result := Source;
+               end if;
+            end;
+         end if;
+      end loop;
+      return Result;
+   end Locate_Equal;
+
    function Locate
      (Name           : String;
       Dictionary     : String_To_Instruction_Map;
@@ -337,99 +449,34 @@ procedure Day07 is
          for Definition of Definitions loop
             case Definition.Kind is
                when Exact   =>
-                  return
+                  Result :=
                     Maybe_Location'
                       (Has_Value => True, Location => Definition.Location);
 
                when Offset  =>
-                  if Dictionary.Contains
-                       (UBS.To_String (Definition.Relative_To))
-                    and then
-                      not Passed_Through.Contains
-                            (UBS.To_String (Definition.Relative_To))
-                  then
-                     declare
-                        Source : constant Maybe_Location :=
-                          Locate
-                            (UBS.To_String (Definition.Relative_To),
-                             Dictionary,
-                             Now_Passed_Through,
-                             Inset + 1);
-                     begin
-                        if Source.Has_Value then
-                           return
-                             Maybe_Location'
-                               (Has_Value => True,
-                                Location  =>
-                                  (Source.Location.X + Definition.Dx,
-                                   Source.Location.Y + Definition.Dy));
-                        end if;
-                     end;
-                  end if;
+                  Result :=
+                    Locate_Offset
+                      (Dictionary, Definition, Now_Passed_Through, Inset);
 
                when Between =>
-                  if Dictionary.Contains (UBS.To_String (Definition.First))
-                    and then
-                      Dictionary.Contains (UBS.To_String (Definition.Second))
-                    and then
-                      not Passed_Through.Contains
-                            (UBS.To_String (Definition.First))
-                    and then
-                      not Passed_Through.Contains
-                            (UBS.To_String (Definition.Second))
-                  then
-                     declare
-                        First_Location  : constant Maybe_Location :=
-                          Locate
-                            (UBS.To_String (Definition.First),
-                             Dictionary,
-                             Now_Passed_Through,
-                             Inset + 1);
-                        Second_Location : constant Maybe_Location :=
-                          Locate
-                            (UBS.To_String (Definition.Second),
-                             Dictionary,
-                             Now_Passed_Through,
-                             Inset + 1);
-                     begin
-                        if First_Location.Has_Value
-                          and then Second_Location.Has_Value
-                        then
-                           return
-                             Maybe_Location'
-                               (Has_Value => True,
-                                Location  =>
-                                  ((First_Location.Location.X
-                                    + Second_Location.Location.X)
-                                   / 2,
-                                   (First_Location.Location.Y
-                                    + Second_Location.Location.Y)
-                                   / 2));
-                        end if;
-                     end;
-                  end if;
+                  Result :=
+                    Locate_Between
+                      (Dictionary, Definition, Now_Passed_Through, Inset);
 
                when Edge    =>
+                  --  only needed for part 2
                   null;
 
                when Equal   =>
-                  for Other of Definition.Equivalents loop
-                     if Dictionary.Contains (Other)
-                       and then not Passed_Through.Contains (Other)
-                     then
-                        declare
-                           Source : constant Maybe_Location :=
-                             Locate
-                               (Other, Dictionary, Passed_Through, Inset + 1);
-                        begin
-                           if Source.Has_Value then
-                              return Source;
-                           end if;
-                        end;
-                     end if;
-                  end loop;
+                  Result :=
+                    Locate_Equal
+                      (Dictionary, Definition, Now_Passed_Through, Inset);
 
             end case;
+
+            if Result.Has_Value then
+               return Result;
+            end if;
          end loop;
       end;
       return Result;
@@ -444,7 +491,7 @@ procedure Day07 is
         "="             => String_Sets."=");
    subtype String_To_String_Set_Map is String_To_String_Set_Maps.Map;
 
-   procedure Define
+   procedure Define_Replacement
      (Term, Definition : String;
       Replacements     : in out String_To_String_Set_Map) is
    begin
@@ -458,7 +505,7 @@ procedure Day07 is
       else
          Replacements.Insert (Definition, [Term]);
       end if;
-   end Define;
+   end Define_Replacement;
 
    function Perform_Replacements
      (Definitions  : String_To_Instruction_Map;
@@ -499,6 +546,7 @@ procedure Day07 is
    is
       Result       : String_To_Instruction_Map := Definitions;
       Replacements : String_To_String_Set_Map;
+      use all type UBString;
    begin
       IO.Put_Line
         ("Offsets starting with" & Definitions.Length'Image & " definitions");
@@ -506,14 +554,14 @@ procedure Day07 is
          for First of Definition when First.Kind = Offset loop
             for Second of
               Definition
-              when Second.Kind = Offset and then Second /= First
+              when Second.Kind = Offset
+              and then Second.Relative_To /= First.Relative_To
+              and then Same_Offset_Delta (First, Second)
             loop
-               if First.Dx = Second.Dx and then First.Dy = Second.Dy then
-                  Define
-                    (UBS.To_String (First.Relative_To),
-                     UBS.To_String (Second.Relative_To),
-                     Replacements);
-               end if;
+               Define_Replacement
+                 (UBS.To_String (First.Relative_To),
+                  UBS.To_String (Second.Relative_To),
+                  Replacements);
             end loop;
          end loop;
       end loop;
@@ -533,10 +581,9 @@ procedure Day07 is
    is
       --  if A appears between B and C and A' appears between B and C,
       --  then A must be the same as A', so replace A by A'
-      Result                : String_To_Instruction_Map := Definitions;
+      Result       : String_To_Instruction_Map := Definitions;
       use all type UBS.Unbounded_String;
-      Replacements          : String_To_String_Set_Map;
-      First_Def, Second_Def : Instruction_Set;
+      Replacements : String_To_String_Set_Map;
    begin
       IO.Put_Line
         ("Middles starting with" & Result.Length'Image & " definitions");
@@ -544,13 +591,14 @@ procedure Day07 is
          declare
             First_Key : constant String :=
               String_To_Instruction_Maps.Key (First_Cursor);
+            First_Def : constant Instruction_Set := Result.Element (First_Key);
          begin
-            First_Def := Result.Element (First_Key);
             for First_Alt of First_Def when First_Alt.Kind = Between loop
                for Second_Cursor in Result.Iterate loop
                   declare
                      Second_Key : constant String :=
                        String_To_Instruction_Maps.Key (Second_Cursor);
+                     Second_Def : Instruction_Set;
                   begin
                      if First_Key /= Second_Key then
                         Second_Def := Result.Element (Second_Key);
@@ -558,13 +606,11 @@ procedure Day07 is
                           Second_Def
                           when Second_Alt.Kind = Between
                         loop
-                           if (First_Alt.First = Second_Alt.First
-                               and then First_Alt.Second = Second_Alt.Second)
-                             or else
-                               (First_Alt.First = Second_Alt.Second
-                                and then First_Alt.Second = Second_Alt.First)
+                           if First_Alt.First = Second_Alt.First
+                             and then First_Alt.Second = Second_Alt.Second
                            then
-                              Define (First_Key, Second_Key, Replacements);
+                              Define_Replacement
+                                (First_Key, Second_Key, Replacements);
                            end if;
                         end loop;
                      end if;
@@ -606,22 +652,22 @@ procedure Day07 is
               when Second.Kind = Between and then Second /= First
             loop
                if First.First = Second.First then
-                  Define
+                  Define_Replacement
                     (UBS.To_String (First.Second),
                      UBS.To_String (Second.Second),
                      Replacements);
                elsif First.First = Second.Second then
-                  Define
+                  Define_Replacement
                     (UBS.To_String (First.Second),
                      UBS.To_String (Second.First),
                      Replacements);
                elsif First.Second = Second.First then
-                  Define
+                  Define_Replacement
                     (UBS.To_String (First.First),
                      UBS.To_String (Second.Second),
                      Replacements);
                elsif First.Second = Second.Second then
-                  Define
+                  Define_Replacement
                     (UBS.To_String (First.First),
                      UBS.To_String (Second.First),
                      Replacements);
@@ -640,6 +686,77 @@ procedure Day07 is
       return Result;
    end Cleaned_Edges;
 
+   procedure Add_Any_Parallelograms_For
+     (Middle, First, Second     : String;
+      First_Entry, Second_Entry : Instruction;
+      Instructions              : in out String_To_Instruction_Map;
+      Additions                 : in out Natural)
+   is
+      use all type UBString;
+   begin
+      for Inner_Cursor in Instructions.Iterate loop
+         declare
+            Candidate  : constant String :=
+              String_To_Instruction_Maps.Key (Inner_Cursor);
+            Alternates : constant Instruction_Set :=
+              String_To_Instruction_Maps.Element (Inner_Cursor);
+         begin
+            if Candidate /= Middle then
+               for Alternate of Alternates loop
+                  if Alternate.Kind = Between
+                    and then
+                      ((Alternate.First = First_Entry.Relative_To
+                        and then Alternate.Second = Second_Entry.Relative_To)
+                       or else
+                         (Alternate.First = Second_Entry.Relative_To
+                          and then Alternate.Second = First_Entry.Relative_To))
+                  then
+                     Instructions (Middle).Include
+                       (New_Offset
+                          (Candidate, First_Entry.Dx, First_Entry.Dy));
+                     Instructions (Candidate).Include
+                       (New_Offset (Middle, -First_Entry.Dx, -First_Entry.Dy));
+                     Additions := @ + 1;
+                  end if;
+               end loop;
+            end if;
+         end;
+      end loop;
+   end Add_Any_Parallelograms_For;
+
+   procedure Seek_And_Fix_Parallelograms
+     (Term         : String;
+      Definition   : Instruction;
+      Instructions : in out String_To_Instruction_Map;
+      Additions    : in out Natural)
+   is
+      First          : constant String := UBS.To_String (Definition.First);
+      Second         : constant String := UBS.To_String (Definition.Second);
+      First_Entries  :
+        constant String_To_Instruction_Maps.Constant_Reference_Type :=
+          Instructions.Constant_Reference (First);
+      Second_Entries :
+        constant String_To_Instruction_Maps.Constant_Reference_Type :=
+          Instructions.Constant_Reference (Second);
+   begin
+      Outer : for First_Entry of First_Entries when First_Entry.Kind = Offset
+      loop
+         for Second_Entry of Second_Entries when Second_Entry.Kind = Offset
+         loop
+            if Same_Offset_Delta (First_Entry, Second_Entry) then
+               Add_Any_Parallelograms_For
+                 (Term,
+                  First,
+                  Second,
+                  First_Entry,
+                  Second_Entry,
+                  Instructions,
+                  Additions);
+            end if;
+         end loop;
+      end loop Outer;
+   end Seek_And_Fix_Parallelograms;
+
    function Simplified_Parallelograms
      (Definitions : String_To_Instruction_Map) return String_To_Instruction_Map
    is
@@ -654,87 +771,13 @@ procedure Day07 is
             Entries : constant Instruction_Set :=
               String_To_Instruction_Maps.Element (Cursor);
          begin
-            for Definition of Entries loop
-               if Definition.Kind = Between
-                 and then
-                   Definitions.Contains (UBS.To_String (Definition.First))
+            for Definition of Entries when Definition.Kind = Between loop
+               if Definitions.Contains (UBS.To_String (Definition.First))
                  and then
                    Definitions.Contains (UBS.To_String (Definition.Second))
                then
-                  declare
-                     First          : constant String :=
-                       UBS.To_String (Definition.First);
-                     Second         : constant String :=
-                       UBS.To_String (Definition.Second);
-                     First_Entries  :
-                       constant String_To_Instruction_Maps
-                                  .Constant_Reference_Type :=
-                         Result.Constant_Reference (First);
-                     Second_Entries :
-                       constant String_To_Instruction_Maps
-                                  .Constant_Reference_Type :=
-                         Result.Constant_Reference (Second);
-                  begin
-                     Outer : for First_Entry of
-                       First_Entries
-                       when First_Entry.Kind = Offset
-                     loop
-                        for Second_Entry of
-                          Second_Entries
-                          when Second_Entry.Kind = Offset
-                        loop
-                           if First_Entry.Dx = Second_Entry.Dx
-                             and then First_Entry.Dy = Second_Entry.Dy
-                           then
-                              for Inner_Cursor in Result.Iterate loop
-                                 declare
-                                    Candidate  : constant String :=
-                                      String_To_Instruction_Maps.Key
-                                        (Inner_Cursor);
-                                    Alternates : constant Instruction_Set :=
-                                      String_To_Instruction_Maps.Element
-                                        (Inner_Cursor);
-                                 begin
-                                    if Candidate /= Term then
-                                       for Alternate of Alternates loop
-                                          if Alternate.Kind = Between
-                                            and then
-                                              ((Alternate.First
-                                                = First_Entry.Relative_To
-                                                and then
-                                                  Alternate.Second
-                                                  = Second_Entry.Relative_To)
-                                               or else
-                                                 (Alternate.First
-                                                  = Second_Entry.Relative_To
-                                                  and then
-                                                    Alternate.Second
-                                                    = First_Entry.Relative_To))
-                                          then
-                                             Result (Term).Include
-                                               (Instruction'
-                                                  (Offset,
-                                                   UBS.To_Unbounded_String
-                                                     (Candidate),
-                                                   First_Entry.Dx,
-                                                   First_Entry.Dy));
-                                             Result (Candidate).Include
-                                               (Instruction'
-                                                  (Offset,
-                                                   UBS.To_Unbounded_String
-                                                     (Term),
-                                                   -First_Entry.Dx,
-                                                   -First_Entry.Dy));
-                                             Additions := @ + 1;
-                                          end if;
-                                       end loop;
-                                    end if;
-                                 end;
-                              end loop;
-                           end if;
-                        end loop;
-                     end loop Outer;
-                  end;
+                  Seek_And_Fix_Parallelograms
+                    (Term, Definition, Result, Additions);
                end if;
             end loop;
          end;
@@ -771,20 +814,19 @@ procedure Day07 is
            Element_Type    => Exact_Location,
            Hash            => Ada.Strings.Hash,
            Equivalent_Keys => "=");
-      Known_Locations     : String_To_Location_Maps.Map;
-      Unknown_Locations   : String_Set;
-      Removal             : String_Set;
-      Locations_Changed   : Boolean := True;
-      Working_Definitions : String_To_Instruction_Map := Definitions;
+      Known_Locations   : String_To_Location_Maps.Map;
+      Unknown_Locations : String_Set;
+      Removal           : String_Set;
+      Locations_Changed : Boolean := True;
    begin
-      for Cursor in Working_Definitions.Iterate loop
+      for Cursor in Definitions.Iterate loop
          Unknown_Locations.Insert (String_To_Instruction_Maps.Key (Cursor));
       end loop;
       while Locations_Changed loop
          Locations_Changed := False;
          Removal.Clear;
          Find_Location : for Location of Unknown_Locations loop
-            for Definition of Working_Definitions (Location) loop
+            for Definition of Definitions (Location) loop
                case Definition.Kind is
                   when Exact   =>
                      Known_Locations.Insert (Location, Definition.Location);
@@ -869,27 +911,21 @@ procedure Day07 is
                         Equivalents : constant String_Set :=
                           Definition.Equivalents;
                      begin
-                        for Other of Equivalents loop
-                           if Known_Locations.Contains (Other) then
-                              IO.Put_Line
-                                ("Found "
-                                 & Location
-                                 & " at "
-                                 & Other
-                                 & Known_Locations (Other).X'Image
-                                 & Known_Locations (Other).Y'Image);
-                              Known_Locations.Insert
-                                (Location, Known_Locations.Element (Other));
-                              Removal.Insert (Location);
-                              Locations_Changed := True;
-                              for Another of Equivalents when Other /= Another
-                              loop
-                                 Known_Locations.Include
-                                   (Another, Known_Locations.Element (Other));
-                                 Removal.Include (Another);
-                              end loop;
-                              exit Find_Location;
-                           end if;
+                        for Other of
+                          Equivalents
+                          when Known_Locations.Contains (Other)
+                        loop
+                           Known_Locations.Insert
+                             (Location, Known_Locations.Element (Other));
+                           Removal.Insert (Location);
+                           Locations_Changed := True;
+                           for Another of Equivalents when Other /= Another
+                           loop
+                              Known_Locations.Include
+                                (Another, Known_Locations.Element (Other));
+                              Removal.Include (Another);
+                           end loop;
+                           exit Find_Location;
                         end loop;
                      end;
                end case;
@@ -926,7 +962,7 @@ procedure Day07 is
       for Location of Unknown_Locations loop
          IO.Put_Line ("   " & Location);
       end loop;
-      Put_Definitions (Working_Definitions);
+      Put_Definitions (Definitions);
       raise Failed_To_Find_Solution with Name;
    end Locate_By_Sifting;
 
