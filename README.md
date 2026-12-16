@@ -23,37 +23,221 @@ We're back to alliterative titles this year!
 
 ### 🏚️ Day 1: Dusty Shed
 
-Solved but not yet summarized, sorry!
+You're taking a giant Christmas train around the North Pole
+in order to pick up all the supplies you'll need.
+The elves need to load six types of things onto the train,
+and it will not surprise you to learn that
+they've lost the inventory management system.
+
+(The problem puts this a little more delicately by using the passive voice:
+"those records seem to **have been lost**".
+Not even Santa's elves accept responsibility for mistakes anymore.)
+
+In part 1, you identify the three IDs that appear the most often
+in the list of container ID numbers.
+
+In part 2, you identify the three IDs that appear least often.
+
+#### Experience
+
+Nothing remarkable.
 
 ### 🌩️ Day 2: Fulminating Farmland
 
-Solved but not yet summarized, sorry!
+You meet a robot that is following a set of instructions
+to visit colorful waypoints.
+
+In part 1, you determine how far the robot would travel.
+
+In part 2, you realize that the robot won't travel as far as needed,
+so you reprogram the robot in such a way as to make it travel
+as far as possible.
+
+#### Experience
+
+I tried to implement Part 2 in a clever way that I later learned
+some other people had also tried.
+However, it gave me the wrong answer on the examples,
+so I didn't bother on the puzzle.
+I'm not sure what I did wrong; perhaps that approach doesn't work in general.
+
+What I ended up doing was sorting the list of instructions in such a way
+that they were in a distance-maximizing order.
+Then I just reran Part 1's solution on the input. It worked great.
 
 ### 🌫️ Day 3: Foggy Forest
 
-Solved but not yet summarized, sorry!
+The elves are collecting petrichor from a forest.
+Trees are often planted in a square grid.
+The elves want you to identify all such grids.
+
+In part 1, you identify the number of squares.
+
+In part 2, you identify the number of squares, including
+those that have been rotated.
+
+#### Unusual tools
+
+I used a sorter make sure trees I'd discovered had a canonical representation
+before putting them into a set.
+Otherwise my approach is fairly brute force;
+more elegant solutions are described out there, and
+they are perfectly understandable.
+
+#### Experience
+
+I found this more intimidating than it turned out to be.
 
 ### 𝄃𝄃𝄂𝄂𝄀𝄁𝄃𝄂𝄂𝄃 Day 4: Perilous Pier
 
-Solved but not yet summarized, sorry!
+Bad weather has smeared (?) the shipping barcodes of containers along the pier.
+
+In part 1, you try to repair illegible colors on barcodes in such a way as to
+minimize the number of required instructions.
+
+In part 2, it turns out that the barcodes were really one long barcode,
+and you need to repeat the process.
+
+#### Experience
+
+I found it intimidating until I played with it by hand.
+The solution basically creates successively larger windows,
+sliding them across the barcode while assigning unknowns to match the text.
+When two assignments would clash, it rejects the size and tries the next one.
+The first one that makes it all the way across wins.
 
 ### 🏭 Day 5: Rythmic Factory
 
 The alliteration falls apart. 😭
 
-Solved but not yet summarized, sorry!
+The elves want to know how many commands their fancy microwave will accept.
+The commands are a bit strange: aside from pressing digits,
+you can multiply the value by a digit, divide by a digit,
+replace all instances of one digit by another,
+convert the number to octal representation, and backspace the last digit away.
+
+In part 1, you count the commands possible with at most three button presses.
+
+In part 2, you count the commands possible with at most four button presses.
+
+#### Unusual tools
+
+* I had to define an extra-large range of numbers.
+  I probably went too large at 64 bits, but the usual Ada type was too small.
+* I used the optional `Base` argument of `Integer_IO.Put` to get octal.
+* When parsing the input I usually looked only at the first character,
+  since the instructions can almost always be distinguished that way.
+  The only exceptions are pressing a digit and and replacement,
+  but they can be distinguished immediately from the second character.
+* Breadth-first search worked for me on this.
 
 ### 🛬 Day 6: Obscured Airfield
 
-Solved but not yet summarized, sorry!
+An airfield's lighting systems is all tangled up, and
+you have to help untangle it.
+The system comes with instructions that make it easy to identify
+which lights are at the corners (only two connections),
+which are along the edges (three connections),
+and which are in the interior (four connections).
+
+In part 1, you identify the light in the middle of the grid.
+
+In part 2, you idenfity the coordinates of the light with ID 2026.
+
+#### Experience
+
+I implemented a recursive fill-the-grid algorithm for Part 1
+that was clearly wrong for at least some things that were not in the center,
+because I tried using it again in Part 2 and it failed.
+
+While trying to work out what I'd done wrong, I relized I could implement
+a different fill-the-grid algorithm that
+* first filled the top row,
+* then proceeded down from the top, left-to-right on each row,
+  using information from the lights above and to the left.
 
 ### 🌋 Day 7: Lava Flows
 
-Solved but not yet summarized, sorry!
+The elves need you to find a barrel of quantum uncertainty,
+but thy forgot to bring the shovel.
+One of them did at least bring instructions to find a backup shovel.
+The instructions have the forms:
+* `A` is at position _x_, _y_ (where _x_ and _y_ are given as integers);
+* `A` is between `B` and `C`, and
+* `A` is offset _x_, _y_ from `B` (where _x_ and _y_ are given as integers).
+
+In part 1, you find the spot labeled `SHOVEL`, which has the shovel.
+
+In part 2, you find the spot labeled `X`, which has the barrel.
+
+#### Unusual tools _and_ experience
+
+Most of the people who solved this -- quickly, at least --
+were smart enough to recognize it as a system of linear equations in disguise
+and solved for it that way.
+(It's an underdetermined system, but `SHOVEL` and `X` are still solvable.)
+
+The rest of us -- including at least one PhD in mathematics 😳 --
+did not recognize that, and tried the brute force approach.
+That, of course, did not succeed, so we analyed the input and
+noticed that it was absolute trash: very often, a location shows up
+in different instructions with multiple names.
+This becomes evident when you see that point `A` is between points `B` and `C`
+and point `A'` is _also_ between points `B` and `C`.
+
+So, you can solve it by ~~rewriting the~~ adding instructions
+every time you discover one of these "inadvertent" mistakes.
+The new instructions identify two locations as the same.
+
+However, a dirty trick gets in the way of this:
+one rewriting involves noticing a "parallelogram", something like this diagram,
+where `A` is between `B` and `C`, `X` is between `Y` and `Z`,
+`B` if offset _x_, _y_ from `Y`, and
+`C` is offset _the same_ _x_, _y_ from `Z`:
+```text
+B--------A--------C
+ \                 \
+  \                 \
+   \                 \
+    Y--------X--------Z
+```
+In this case, `A` is also offset _the same_ _x_, _y_ from `X`.
+The underdetermined nature of the system of linear equations means
+you can (and will!) have situations where you never learn
+the locations of `B`, `C`, `Y`, or `Z`, but you do learn `X`, and
+thus you can infer `A`.
 
 ### 🔑 Day 8: Word Pass
 
-Solved but not yet summarized, sorry!
+The puzzle describes its scenario far more entertainingly
+than I could hope to do:
+
+> To access the facility, you need to know a special word which acts as the password for the pass. The pass password word used to be too easy to guess, so now the Elves instead generate it anticryptographically from a seed and some parameters (your puzzle input). Once generated, you can pass the pass password word challenge by passing the pass password word to the pass facility warden.
+
+That repetiton of "pass" and "word" is deliberate and in harmony
+with the puzzle itself, as the system used to generate passwords
+essentially does something like this, only palindromically.
+
+In part 1, you determine the password by applying the rules,
+the generating the password at a certain location.
+
+In part 2, you learn that the location is much larger --
+far too far away for you to determine by brute force, of course --
+and have to find the password anyway.
+
+#### Experience / Unusual tools
+
+This problem punished me. I thought it wanted modular arithmetic,
+and I was wrong.
+I gave up and read the solutions at the Reddit page, and was pained to see
+how close I had come in my explorations: I had correctly noticed that
+the solution grew according to the triangular numbers (i.e., _n_ (_n_ + 1) / 2)
+and I had even solved it with the quadratic equation in order to find
+where one group of characters originated from another.
+
+Somehow it never occurred to me that that approach
+would successfully give me the answer when applied recursively.
+Once I saw that, however, I worked out the approach on my own.
 
 ### ➿ Day 9: Peaceful Parlor
 
