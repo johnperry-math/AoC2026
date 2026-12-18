@@ -378,3 +378,29 @@ As someone once said -- or ought to have:
 > that I do believe I can no longer tell the difference.
 
 Make of that what you will.
+
+### Day 10: Icy Expanse
+
+A frozen lake. Robots harvesting time crystals. No one really knows why. (Really, that's what the puzzle says.)
+
+When robots in one region harvest their crystals,
+robots in other regions have to go to shelter.
+
+In part 1, you determine the shortest sequence of commands that
+sends the robots in each region to their shelters.
+
+In part 2, you learn that the robots act on commands
+not individually but simultaneously,
+so you have to rework the instructions.
+
+#### Unusual tools
+
+* I had to use A* for part 2. I can't remember the last time I had to do that.
+* Stupidity. I kept implementing things incorrectly, over and over and over.
+
+#### Experience
+
+See the second item under **Unusual tools**.
+It's not a hard problem, and if I hadn't been distracted
+then I might have knocked it out much more quickly,
+especially Part 1.
