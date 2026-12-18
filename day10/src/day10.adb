@@ -42,9 +42,17 @@ procedure Day10 is
    function "+" (Position : Location; Displacement : Offset) return Location
    is (Position.Row + Displacement.DRow, Position.Col + Displacement.DCol);
 
+   function "-" (Left, Right : Location) return Natural
+   is (abs (Left.Row - Right.Row) + abs (Left.Col - Right.Col));
+
    function "<" (Left, Right : Location) return Boolean
    is (Left.Row < Right.Row
        or else (Left.Row = Right.Row and then Left.Col < Right.Col));
+
+   procedure Put_Location (Position : Location) is
+   begin
+      IO.Put ("(" & Position.Row'Image & "," & Position.Col'Image & " )");
+   end Put_Location;
 
    package Location_Lists is new
      Ada.Containers.Vectors (Index_Type => Positive, Element_Type => Location);
@@ -367,24 +375,35 @@ procedure Day10 is
       return False;
    end "<";
 
-   package Robot_Coord_Queue_Interfaces is new
-     Ada.Containers.Synchronized_Queue_Interfaces
-       (Element_Type => Coordinated_Robots);
-   package Robot_Coord_Queues is new
-     Ada.Containers.Unbounded_Synchronized_Queues
-       (Queue_Interfaces => Robot_Coord_Queue_Interfaces);
-   subtype Robot_Coord_Queue is Robot_Coord_Queues.Queue;
-   package Robot_Coord_Maps is new
+   package Coordinated_Robot_Sets is new
+     Ada.Containers.Ordered_Sets (Element_Type => Coordinated_Robots);
+   subtype Coordinated_Robot_Set is Coordinated_Robot_Sets.Set;
+
+   package Natural_To_Coord_Robot_Maps is new
+     Ada.Containers.Ordered_Maps
+       (Key_Type     => Natural,
+        Element_Type => Coordinated_Robot_Set,
+        "="          => Coordinated_Robot_Sets."=");
+   subtype Natural_To_Coord_Robot_Map is Natural_To_Coord_Robot_Maps.Map;
+
+   package Location_List_To_Natural_Maps is new
      Ada.Containers.Ordered_Maps
        (Key_Type     => Location_List,
         Element_Type => Natural);
-   subtype Robot_Coord_Map is Robot_Coord_Maps.Map;
+   subtype Location_List_To_Natural_Map is Location_List_To_Natural_Maps.Map;
+
    package Location_List_Lists is new
      Ada.Containers.Vectors
        (Index_Type   => Positive,
         Element_Type => Location_List,
         "="          => Location_Lists."=");
    subtype Location_List_List is Location_List_Lists.Vector;
+
+   package Location_To_Natural_Maps is new
+     Ada.Containers.Ordered_Maps
+       (Key_Type     => Location,
+        Element_Type => Natural);
+   subtype Location_To_Natural_Map is Location_To_Natural_Maps.Map;
 
    function Coordinated_Robot_Options
      (Positions : Location_List; Maze : Region) return Location_List_List
@@ -415,45 +434,186 @@ procedure Day10 is
 
    Failed_To_Find_Solution : exception;
 
+   Shelters : Location_List;
+
+   procedure Record_Shelters (Region_Num : Positive) is
+      Maze : constant Region := Puzzle_Regions (Region_Num);
+      Row  : constant Positive := Maze'Last (1) - 1;
+   begin
+      for Col in Maze'Range (2) loop
+         if Puzzle_Regions (Region_Num) (Row, Col) = Shelter then
+            Shelters.Append (Location'(Row, Col));
+            IO.Put_Line ("Shelter at" & Row'Image & Col'Image);
+         end if;
+      end loop;
+   end Record_Shelters;
+
+   function Estimate_Goal
+     (Position : Location; Region_Num : Positive) return Natural
+   is
+      To_Do   : Robot_Queue;
+      Visited : State_Set;
+   begin
+      To_Do.Enqueue ((Position, 0));
+      Visited.Insert (Position, 0);
+      Search_This_Robot : while Natural (To_Do.Current_Use) > 0 loop
+         declare
+            State : Robot;
+         begin
+            To_Do.Dequeue (State);
+            if Reached_Destination
+                 (State.Position, Puzzle_Regions (Region_Num))
+            then
+               return State.Steps;
+            end if;
+            declare
+               Options : constant Location_List :=
+                 Robot_Locations (State, Puzzle_Regions (Region_Num));
+            begin
+               for Option of Options loop
+                  if not Visited.Contains (Option)
+                    or else Visited (Option) > State.Steps + 1
+                  then
+                     To_Do.Enqueue ((Option, State.Steps + 1));
+                     Visited.Include (Option, State.Steps + 1);
+                  end if;
+               end loop;
+            end;
+         end;
+      end loop Search_This_Robot;
+      raise Failed_To_Find_Solution;
+   end Estimate_Goal;
+
+   function Find_Shortest_Distances
+     (Region_Num : Positive) return Location_To_Natural_Map
+   is
+      Result : Location_To_Natural_Map;
+      Maze   : Region := Puzzle_Regions (Region_Num);
+   begin
+      for Row in Maze'Range (1) loop
+         for Col in Maze'Range (2) loop
+            if Maze (Row, Col) = Path then
+               Result.Insert
+                 ((Row, Col), Estimate_Goal ((Row, Col), Region_Num));
+            elsif Maze (Row, Col) = Shelter then
+               Result.Insert ((Row, Col), 0);
+            else
+               --  pretty sure this will never happen
+               Result.Insert ((Row, Col), Natural'Last);
+            end if;
+         end loop;
+      end loop;
+      return Result;
+   end Find_Shortest_Distances;
+
+   function Estimate_Goal
+     (Positions : Location_List; Region_Num : Positive) return Natural
+   is
+      Result : Natural := 0;
+   begin
+      for Ith in Positions.First_Index .. Positions.Last_Index loop
+         Result :=
+           Natural'Max
+             (Result,
+              Estimate_Goal
+                (Initial_Positions (Region_Num) (Ith).Position, Region_Num));
+      end loop;
+      return Result;
+   end Estimate_Goal;
+
    function Instructions_To_Shelter_Coordinated
      (Region_Num : Positive) return Big_Number
    is
-      Current : Coordinated_Robots;
-      To_Do   : Robot_Coord_Queue;
-      Visited : Robot_Coord_Map;
+      Current      : Coordinated_Robots;
+      To_Do        : Natural_To_Coord_Robot_Map;
+      Current_Goal : Natural;
+      Maze         : constant Region := Puzzle_Regions (Region_Num);
+      F_Score      : Location_List_To_Natural_Map := [];
+      G_Score      : Location_List_To_Natural_Map := [];
+      Heuristic    : Location_To_Natural_Map :=
+        Find_Shortest_Distances (Region_Num);
+      function Longest_Shortest_Distance
+        (Positions : Location_List) return Natural
+      is
+         Result : Natural := 0;
+      begin
+         for Position of Positions loop
+            Result := Natural'Max (Result, Heuristic (Position));
+         end loop;
+         return Result;
+      end Longest_Shortest_Distance;
    begin
+
+      Record_Shelters (Region_Num);
+
       Current.Steps := 0;
-      for Rob of Initial_Positions (Region_Num) loop
-         Current.Positions.Append (Rob.Position);
+      for Bot of Initial_Positions (Region_Num) loop
+         Current.Positions.Append (Bot.Position);
       end loop;
-      To_Do.Enqueue (Current);
-      Visited.Insert (Current.Positions, 0);
-      Search_This_Region : while Natural (To_Do.Current_Use) > 0 loop
+      Current_Goal := Longest_Shortest_Distance (Current.Positions);
+      To_Do.Insert (Current_Goal, [Current]);
+
+      G_Score.Insert (Current.Positions, 0);
+
+      F_Score.Insert
+        (Current.Positions, Longest_Shortest_Distance (Current.Positions));
+
+      while not To_Do.Is_Empty loop
+
+         while not To_Do.Contains (Current_Goal) loop
+            Current_Goal := @ + 1;
+            IO.Put_Line ("Moving to goal" & Current_Goal'Image);
+         end loop;
+         Current := To_Do (Current_Goal).Last_Element;
+
+         if Reached_Destination (Current.Positions, Maze) then
+            return Big_Number (Current.Steps);
+         end if;
+
+         To_Do (Current_Goal).Delete_Last;
+         if To_Do (Current_Goal).Is_Empty then
+            To_Do.Delete (Current_Goal);
+         end if;
+
          declare
-            Options : Location_List_List;
+            Options      : constant Location_List_List :=
+              Coordinated_Robot_Options (Current.Positions, Maze);
+            New_Robots   : Coordinated_Robots;
+            This_F_Score : Natural;
+            Debugging    : Boolean := False;
+            This_G_Score : Natural;
          begin
-            To_Do.Dequeue (Current);
-            IO.Put ("Visiting ");
-            Put_Coord_Robots (Current);
-            IO.New_Line;
-            if Reached_Destination
-                 (Current.Positions, Puzzle_Regions (Region_Num))
-            then
-               return Big_Number (Current.Steps);
-            end if;
-            Options :=
-              Coordinated_Robot_Options
-                (Current.Positions, Puzzle_Regions (Region_Num));
             for Option of Options loop
-               if not Visited.Contains (Option)
-                 or else Visited (Option) > Current.Steps + 1
+               This_G_Score := G_Score (Current.Positions) + 1;
+               if not G_Score.Contains (Option)
+                 or else G_Score (Option) > This_G_Score
                then
-                  To_Do.Enqueue ((Current.Steps + 1, Option));
-                  Visited.Include (Option, Current.Steps + 1);
+                  if G_Score.Contains (Option) then
+                     G_Score.Replace (Option, This_G_Score);
+                  else
+                     G_Score.Insert (Option, This_G_Score);
+                  end if;
+                  This_F_Score :=
+                    This_G_Score + Longest_Shortest_Distance (Option);
+                  if F_Score.Contains (Option) then
+                     F_Score.Replace (Option, This_F_Score);
+                  else
+                     F_Score.Insert (Option, This_F_Score);
+                  end if;
+                  if Debugging then
+                     IO.Put_Line (This_F_Score'Image);
+                  end if;
+                  New_Robots := (Current.Steps + 1, Option);
+                  if To_Do.Contains (This_F_Score) then
+                     To_Do (This_F_Score).Include (New_Robots);
+                  else
+                     To_Do.Insert
+                       (This_F_Score, Coordinated_Robot_Set'[New_Robots]);
+                  end if;
                end if;
             end loop;
          end;
-      end loop Search_This_Region;
+      end loop;
       raise Failed_To_Find_Solution;
    end Instructions_To_Shelter_Coordinated;
 
@@ -469,6 +629,6 @@ procedure Day10 is
 
 begin
    Setup_Regions ("input.txt");
-   --  IO.Put_Line ("Product of instruction lengths is" & Part_1'Image);
+   IO.Put_Line ("Product of instruction lengths is" & Part_1'Image);
    IO.Put_Line ("Broadcast version is" & Part_2'Image);
 end Day10;
