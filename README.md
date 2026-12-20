@@ -181,7 +181,7 @@ The rest of us -- including at least one PhD in mathematics 😳 --
 did not recognize that, and tried the brute force approach.
 That, of course, did not succeed, so we analyed the input and
 noticed that it was absolute trash: very often, a location shows up
-in different instructions with multiple names.
+with different names in different instructions.
 This becomes evident when you see that point `A` is between points `B` and `C`
 and point `A'` is _also_ between points `B` and `C`.
 

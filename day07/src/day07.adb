@@ -1,3 +1,5 @@
+--  2026 Advent of Code in Ada, day 10: icy expanse
+
 pragma Ada_2022;
 
 with Ada.Containers.Indefinite_Hashed_Maps;
@@ -17,7 +19,12 @@ procedure Day07 is
    package UBS renames Ada.Strings.Unbounded;
    subtype UBString is UBS.Unbounded_String;
 
+   --  ----------------------------------------------------------------------
+   --  SECTION general types, variables, and constants
+   --  ----------------------------------------------------------------------
+
    Debugging : constant Boolean := False;
+   --  set to True for a little more output
 
    package String_Sets is new
      Ada.Containers.Indefinite_Hashed_Sets
@@ -26,61 +33,117 @@ procedure Day07 is
         Equivalent_Elements => "=");
    subtype String_Set is String_Sets.Set;
 
-   type Description is (Exact, Offset, Between, Edge, Equal);
+   --  ----------------------------------------------------------------------
+   --  SUBSECTION instructions and their supporting types
+   --  ----------------------------------------------------------------------
 
-   type Exact_Location is record
+   --  ----------------------------------------------------------------------
+   --  SUBSECTION supporting types: Description, Coordinate
+   --  ----------------------------------------------------------------------
+
+   type Description is (Known, Offset, Between, Edge, Equal);
+   --  relationships between locations
+   --  @enum Known the location's precise location is known
+   --  @enum Offset the location is offset from another location
+   --  @enum Between the location is between two other locations
+   --  @enum Edge the location is at the edge of the line segment
+   --        specified by two other locations
+   --        (this does not appear in the original input, but is
+   --         at least useful and probably necessary to add)
+   --  @enum Equal the location is equal to another location
+   --        (this does not appear in the original input, but is
+   --         at least useful to add)
+
+   type Coordinate is record
       X, Y : Integer;
    end record;
 
-   function "<" (Left, Right : Exact_Location) return Boolean
+   function "<" (Left, Right : Coordinate) return Boolean
    is (Left.X < Right.X or else (Left.X = Right.X and then Left.Y < Right.Y));
 
-   type Instruction (Kind : Description := Exact) is record
+   --  ----------------------------------------------------------------------
+   --  SUBSECTION the Instruction type
+   --  ----------------------------------------------------------------------
+
+   type Instruction (Kind : Description := Known) is record
       case Kind is
-         when Exact =>
-            Location : Exact_Location;
+         when Known =>
+            Location : Coordinate;
+            --  when the location is Known, indicates
+            --  the precise coordinate
 
          when Offset =>
             Relative_To : UBString;
+            --  when the location is Offset, indicates
+            --  the location this location is offset frmo
             Dx, Dy      : Integer;
+            --  when the location is Offset, indicates
+            --  the x- and y-offsets from Relative_To to this location
 
          when Between =>
             First, Second : UBString;
+            --  when the location is Between, indicates
+            --  the two locations it's between
 
          when Edge =>
             Midpoint, Opposite : UBString;
+            --  when the location is Edge, indicates
+            --  the two locations that lie on the line segment of which
+            --  this location is an edge; Opposite is the other
 
          when Equal =>
             Equivalents : String_Set;
+            --  when the location is Equal, indicates locations
+            --  locations that this is inferred equal to
 
       end case;
    end record;
 
-   function New_Exact (X, Y : Integer) return Instruction
-   is (Exact, Exact_Location'(X, Y));
+   --  ----------------------------------------------------------------------
+   --  SUBSECTION constructors
+   --  ----------------------------------------------------------------------
+
+   function New_Known (X, Y : Integer) return Instruction
+   is (Known, Coordinate'(X, Y));
+   --  returns a new instruction stating that a location is at X, Y
 
    function New_Offset
      (Relative_To : String; Dx, Dy : Integer) return Instruction
    is (Offset, UBS.To_Unbounded_String (Relative_To), Dx, Dy);
+   --  returns a new instruction stating that a location is
+   --  offset Dx, Dy from Relative_To
 
    function New_Between (First, Second : String) return Instruction
    is (Between,
        UBS.To_Unbounded_String (if First < Second then First else Second),
-       UBS.To_Unbounded_String (if First < Second then Second else First));
+       UBS.To_Unbounded_String (if First < Second then Second else First))
+   with
+     Post =>
+       UBS.To_String (New_Between'Result.First)
+       < UBS.To_String (New_Between'Result.Second);
+   --  returns a new instruction stating that a location is
+   --  between First and Second; no ordering is inferred about left, right,
+   --  etc; construction guarantees that Second is lexicographically larger
+   --  than First
 
    function New_Edge (Midpoint, Opposite : String) return Instruction
    is (Edge,
        UBS.To_Unbounded_String (Midpoint),
        UBS.To_Unbounded_String (Opposite));
+   --  returns a new instruction stating that a location is
+   --  at the edge of the segment whose other locations are the Opposite edge
+   --  and whose midpoint is given
 
-   function New_Equal (Equivalent : String) return Instruction
-   is (Equal, [Equivalent]);
-
-   function New_Equal (Equivalents : String_Set) return Instruction
-   is (Equal, Equivalents);
+   --  ----------------------------------------------------------------------
+   --  SUBSECTION properties
+   --  ----------------------------------------------------------------------
 
    function Same_Offset_Delta (Left, Right : Instruction) return Boolean
-   is (Left.Dx = Right.Dx and then Left.Dy = Right.Dy);
+   is (Left.Dx = Right.Dx and then Left.Dy = Right.Dy)
+   with Pre => Left.Kind = Offset and then Right.Kind = Offset;
+   --  true if and only if Left and Right are Offset instructions
+   --  (THIS IS NOT CHECKED; IT IS INCUMBENT ON YOU TO VERIFY THIS)
+   --  and their respective offsets are equal
 
    function "<" (Left, Right : String_Set) return Boolean is
       Left_Cursor  : String_Sets.Cursor := Left.Iterate.First;
@@ -111,6 +174,10 @@ procedure Day07 is
          return False;
       end if;
    end "<";
+   --  True according to the following heuristics:
+   --  * Left is a proper subset of Right
+   --  * Left is not a proper subset, and its first proper element is smaller
+   --    than Right's first element appearing after the last one found in Left
 
    function "<" (Left, Right : Instruction) return Boolean
    is (Left.Kind < Right.Kind
@@ -118,7 +185,7 @@ procedure Day07 is
          (Left.Kind = Right.Kind
           and then
             (case Left.Kind is
-               when Exact   => Left.Location < Right.Location,
+               when Known   => Left.Location < Right.Location,
                when Between =>
                  UBS.To_String (Left.First) < UBS.To_String (Right.First)
                  or else
@@ -145,11 +212,24 @@ procedure Day07 is
                       UBS.To_String (Left.Opposite)
                       < UBS.To_String (Right.Opposite)),
                when Equal   => Left.Equivalents < Right.Equivalents)));
+   --  determined by the topmost of these criteria that applies:
+   --  * Left's Kind is smaller than Right's
+   --  * Left's Kind equals Right's, and
+   --    * when Known, Left's Location is smaller than Right's
+   --    * when Between, Left's First is smaller than Right's, or
+   --      they are equal and left's Second is smaller than Right's
+   --    * when Offset, Left's Relative_To is smaller than Right's, or
+   --      they are equal and Left's Dx is smaller than Right's, or
+   --      Relative_To and Dx are both equal, and
+   --      Left's Dy is smaller than Right's
+   --    * when Edge, Left's Midponit is smaller than Right's, or
+   --      they are equal and Left's Opposite is smaller than Right's
+   --    * when Equal, Left's Equivalents are smaller than Right's
 
    procedure Put_Image (Self : Instruction) is
    begin
       case Self.Kind is
-         when Exact   =>
+         when Known   =>
             IO.Put ("at" & Self.Location.X'Image & Self.Location.Y'Image);
 
          when Offset  =>
@@ -183,6 +263,11 @@ procedure Day07 is
       end case;
    end Put_Image;
 
+   --  ----------------------------------------------------------------------
+   --  SUBSECTION sets of instructions and mappings of locations to
+   --             multiple instructions of the same
+   --  ----------------------------------------------------------------------
+
    package Instruction_Sets is new
      Ada.Containers.Indefinite_Ordered_Sets (Element_Type => Instruction);
    subtype Instruction_Set is Instruction_Sets.Set;
@@ -194,7 +279,13 @@ procedure Day07 is
         "="          => Instruction_Sets."=");
    subtype String_To_Instruction_Map is String_To_Instruction_Maps.Map;
 
+   --  ----------------------------------------------------------------------
+   --  I/O general types, variables, and constants
+   --  ----------------------------------------------------------------------
+
    Invalid_Instruction : exception;
+   --  raised when an invalid instruction is found in the input -- so,
+   --  basically not raised unless Read_Input is mis-programmed
 
    procedure Add
      (Location        : String;
@@ -207,6 +298,7 @@ procedure Day07 is
          Map.Insert (Location, [New_Instruction]);
       end if;
    end Add;
+   --  adds New_Instruction to the set of rewrite instructions for Location
 
    function Read_Input return String_To_Instruction_Map is
       Result : String_To_Instruction_Map;
@@ -220,6 +312,7 @@ procedure Day07 is
             Location        : constant String := Line (1 .. Position - 1);
             New_Instruction : Instruction;
          begin
+            --  the case statement lets us process this VMS-style
             case Line (Position + 4) is
                when '-' | '+' =>
                   declare
@@ -254,7 +347,7 @@ procedure Day07 is
                        (Line (Position + 7 .. Line'Last), X, Position);
                      Int_IO.Get
                        (Line (Position + 2 .. Line'Last), Y, Position);
-                     New_Instruction := New_Exact (X, Y);
+                     New_Instruction := New_Known (X, Y);
                   end;
 
                when others    =>
@@ -262,8 +355,8 @@ procedure Day07 is
             end case;
             Add (Location, New_Instruction, Result);
             case New_Instruction.Kind is
-               when Edge | Equal | Exact =>
-                  --  these either don't exist yet or don'd need
+               when Edge | Equal | Known =>
+                  --  these either don't exist yet or don't need
                   --  a corresponding inverse
                   null;
 
@@ -307,42 +400,66 @@ procedure Day07 is
       end loop;
       IO.Put_Line ("----");
    end Put_Definitions;
+   --  useful for debugging
 
    Definitions : constant String_To_Instruction_Map := Read_Input;
+   --  the definitions given in the input
 
-   type Maybe_Location (Has_Value : Boolean := False) is record
+   --  ----------------------------------------------------------------------
+   --  SECTION types and routines used to determine an exact location
+   --  ----------------------------------------------------------------------
+
+   --  ----------------------------------------------------------------------
+   --  SUBSECTION supporting type
+   --  ----------------------------------------------------------------------
+
+   type Maybe_Known (Has_Value : Boolean := False) is record
       case Has_Value is
          when True =>
-            Location : Exact_Location;
+            Location : Coordinate;
 
          when False =>
             null;
       end case;
    end record;
+   --  a result that may be known, in which case Location has a value...
+   --  but then again, it may not be, which case Location won't exist, so
+   --  don't try to access it
 
-   function New_Location (X, Y : Integer) return Maybe_Location
-   is (True, Exact_Location'(X, Y));
+   function New_Location (X, Y : Integer) return Maybe_Known
+   is (True, Coordinate'(X, Y));
+   --  returns a definitely known location at X, Y
+
+   --  ----------------------------------------------------------------------
+   --  SUBSECTION recursive functions
+   --  ----------------------------------------------------------------------
 
    function Locate
      (Name           : String;
       Dictionary     : String_To_Instruction_Map;
       Passed_Through : String_Set;
-      Inset          : Natural := 0) return Maybe_Location;
+      Inset          : Natural := 0) return Maybe_Known;
+   --  looks for Name in Dictionary and tries to recursively find
+   --  its exact location, without visiting anything in Passed_Through,
+   --  the idea being that Passed_Through contains locations we have already
+   --  visited on our way to this point; Inset is used when Debugging and
+   --  should be increased by one on every recursive call
 
    function Locate_Offset
      (Dictionary     : String_To_Instruction_Map;
       Definition     : Instruction;
       Passed_Through : String_Set;
-      Inset          : Natural) return Maybe_Location
+      Inset          : Natural) return Maybe_Known
+   with Pre => Definition.Kind = Offset
    is
-      Result : Maybe_Location;
+      Result : Maybe_Known;
    begin
       if Dictionary.Contains (UBS.To_String (Definition.Relative_To))
         and then
           not Passed_Through.Contains (UBS.To_String (Definition.Relative_To))
       then
          declare
-            Source : constant Maybe_Location :=
+            Source : constant Maybe_Known :=
               Locate
                 (UBS.To_String (Definition.Relative_To),
                  Dictionary,
@@ -359,14 +476,19 @@ procedure Day07 is
       end if;
       return Result;
    end Locate_Offset;
+   --  attempts to locate a name (not supplied) when Definition indicates
+   --  its offset from another location; will recursively call Locate
+   --  on Relative_To and if found return the correct location
+   --  after the offset
 
    function Locate_Between
      (Dictionary     : String_To_Instruction_Map;
       Definition     : Instruction;
       Passed_Through : String_Set;
-      Inset          : Natural) return Maybe_Location
+      Inset          : Natural) return Maybe_Known
+   with Pre => Definition.Kind = Between
    is
-      Result : Maybe_Location;
+      Result : Maybe_Known;
    begin
       if Dictionary.Contains (UBS.To_String (Definition.First))
         and then Dictionary.Contains (UBS.To_String (Definition.Second))
@@ -375,13 +497,13 @@ procedure Day07 is
           not Passed_Through.Contains (UBS.To_String (Definition.Second))
       then
          declare
-            First_Location  : constant Maybe_Location :=
+            First_Location  : constant Maybe_Known :=
               Locate
                 (UBS.To_String (Definition.First),
                  Dictionary,
                  Passed_Through,
                  Inset + 1);
-            Second_Location : constant Maybe_Location :=
+            Second_Location : constant Maybe_Known :=
               Locate
                 (UBS.To_String (Definition.Second),
                  Dictionary,
@@ -390,7 +512,7 @@ procedure Day07 is
          begin
             if First_Location.Has_Value and then Second_Location.Has_Value then
                Result :=
-                 Maybe_Location'
+                 Maybe_Known'
                    (Has_Value => True,
                     Location  =>
                       ((First_Location.Location.X + Second_Location.Location.X)
@@ -402,21 +524,26 @@ procedure Day07 is
       end if;
       return Result;
    end Locate_Between;
+   --  attempts to locate a name (not supplied) and when Definition indicates
+   --  that it lies bewteen two other locations; recursively calls Locate on
+   --  those two locations; if their locations are known or can be inferred,
+   --  returns the correct location between them for this one
 
    function Locate_Equal
      (Dictionary     : String_To_Instruction_Map;
       Definition     : Instruction;
       Passed_Through : String_Set;
-      Inset          : Positive) return Maybe_Location
+      Inset          : Positive) return Maybe_Known
+   with Pre => Definition.Kind = Equal
    is
-      Result : Maybe_Location;
+      Result : Maybe_Known;
    begin
       for Other of Definition.Equivalents when not Result.Has_Value loop
          if Dictionary.Contains (Other)
            and then not Passed_Through.Contains (Other)
          then
             declare
-               Source : constant Maybe_Location :=
+               Source : constant Maybe_Known :=
                  Locate (Other, Dictionary, Passed_Through, Inset + 1);
             begin
                if Source.Has_Value then
@@ -427,15 +554,19 @@ procedure Day07 is
       end loop;
       return Result;
    end Locate_Equal;
+   --  attempts to locate a name (not supplied) and when Definition indicates
+   --  that it is equal to another, recursively calls Locate on that Other; if
+   --  its location is known or can be inferred, returns that location
+   --  for this one
 
    function Locate
      (Name           : String;
       Dictionary     : String_To_Instruction_Map;
       Passed_Through : String_Set;
-      Inset          : Natural := 0) return Maybe_Location
+      Inset          : Natural := 0) return Maybe_Known
    is
       Now_Passed_Through : String_Set := Passed_Through;
-      Result             : Maybe_Location;
+      Result             : Maybe_Known;
    begin
       if not Dictionary.Contains (Name) then
          raise Constraint_Error with Name;
@@ -448,9 +579,9 @@ procedure Day07 is
          Now_Passed_Through.Insert (Name);
          for Definition of Definitions loop
             case Definition.Kind is
-               when Exact   =>
+               when Known   =>
                   Result :=
-                    Maybe_Location'
+                    Maybe_Known'
                       (Has_Value => True, Location => Definition.Location);
 
                when Offset  =>
@@ -482,6 +613,10 @@ procedure Day07 is
       return Result;
    end Locate;
 
+   --  ----------------------------------------------------------------------
+   --  SECTION preprocessing the input to obtain more useful instructions
+   --  ----------------------------------------------------------------------
+
    package String_To_String_Set_Maps is new
      Ada.Containers.Indefinite_Hashed_Maps
        (Key_Type        => String,
@@ -506,19 +641,20 @@ procedure Day07 is
          Replacements.Insert (Definition, [Term]);
       end if;
    end Define_Replacement;
+   --  adds or assigns Definition to Term's replacements, and
+   --  adds or assigns Term to Definition's replacements
 
    function Perform_Replacements
      (Definitions  : String_To_Instruction_Map;
       Replacements : String_To_String_Set_Map) return String_To_Instruction_Map
    is
       Result : String_To_Instruction_Map := Definitions;
+      use all type String_To_String_Set_Maps.Cursor;
    begin
       for Cursor in Replacements.Iterate loop
          declare
-            Term          : constant String :=
-              String_To_String_Set_Maps.Key (Cursor);
-            Values        : constant String_Set :=
-              String_To_String_Set_Maps.Element (Cursor);
+            Term          : constant String := Key (Cursor);
+            Values        : constant String_Set := Element (Cursor);
             Term_To_Value : constant Instruction :=
               (Equal, [for Value of Values => Value]);
             Value_To_Term : constant Instruction :=
@@ -540,6 +676,8 @@ procedure Day07 is
       end loop;
       return Result;
    end Perform_Replacements;
+   --  returns a copy of Definitions where the defined Replacements
+   --  have been added or assigned
 
    function Cleaned_Offsets
      (Definitions : String_To_Instruction_Map) return String_To_Instruction_Map
@@ -575,6 +713,8 @@ procedure Day07 is
          & " replacements");
       return Result;
    end Cleaned_Offsets;
+   --  returns a copy of Definitions where any Y and Z that are offset
+   --  the same amount from the same X are deemed equivalent
 
    function Cleaned_Middles
      (Definitions : String_To_Instruction_Map) return String_To_Instruction_Map
@@ -629,6 +769,8 @@ procedure Day07 is
          & " replacements");
       return Result;
    end Cleaned_Middles;
+   --  returns a copy of Definitions where any A and A' that appear between
+   --  the same pair B and C are deemed equivalent
 
    function Cleaned_Edges
      (Definitions : String_To_Instruction_Map) return String_To_Instruction_Map
@@ -685,37 +827,41 @@ procedure Day07 is
          & " replacements");
       return Result;
    end Cleaned_Edges;
+   --  returns a copy of Definitions where any C and D that appear
+   --  at the edge of a line segment where A is the midpoint and
+   --  B the other edge are deemed equivalent
 
    procedure Add_Any_Parallelograms_For
-     (Middle, First, Second     : String;
-      First_Entry, Second_Entry : Instruction;
-      Instructions              : in out String_To_Instruction_Map;
-      Additions                 : in out Natural)
+     (Middle        : String;
+      First, Second : Instruction;
+      Instructions  : in out String_To_Instruction_Map;
+      Additions     : in out Natural)
    is
       use all type UBString;
+      use all type String_To_Instruction_Maps.Cursor;
    begin
       for Inner_Cursor in Instructions.Iterate loop
          declare
-            Candidate  : constant String :=
-              String_To_Instruction_Maps.Key (Inner_Cursor);
-            Alternates : constant Instruction_Set :=
-              String_To_Instruction_Maps.Element (Inner_Cursor);
+            Candidate  : constant String := Key (Inner_Cursor);
+            Alternates : constant Instruction_Set := Element (Inner_Cursor);
          begin
+            --  make sure it's a different point
             if Candidate /= Middle then
+               -- look through the possible instructions for Candidate
                for Alternate of Alternates loop
+                  --  we only care if Candidate lies between these points
                   if Alternate.Kind = Between
                     and then
-                      ((Alternate.First = First_Entry.Relative_To
-                        and then Alternate.Second = Second_Entry.Relative_To)
+                      ((Alternate.First = First.Relative_To
+                        and then Alternate.Second = Second.Relative_To)
                        or else
-                         (Alternate.First = Second_Entry.Relative_To
-                          and then Alternate.Second = First_Entry.Relative_To))
+                         (Alternate.First = Second.Relative_To
+                          and then Alternate.Second = First.Relative_To))
                   then
                      Instructions (Middle).Include
-                       (New_Offset
-                          (Candidate, First_Entry.Dx, First_Entry.Dy));
+                       (New_Offset (Candidate, First.Dx, First.Dy));
                      Instructions (Candidate).Include
-                       (New_Offset (Middle, -First_Entry.Dx, -First_Entry.Dy));
+                       (New_Offset (Middle, -First.Dx, -First.Dy));
                      Additions := @ + 1;
                   end if;
                end loop;
@@ -723,6 +869,15 @@ procedure Day07 is
          end;
       end loop;
    end Add_Any_Parallelograms_For;
+   --  modifies Instructions so that if
+   --  * Middle lies between First and Second,
+   --  * A is not equal to Middle,
+   --  * A lies between B and C,
+   --  * B is offset from First, and
+   --  * C is offset from Second by the same amount,
+   --
+   --  then new, correct Offset commands are added to Middle with respect to A
+   --  and to A with respect to Middle
 
    procedure Seek_And_Fix_Parallelograms
      (Term         : String;
@@ -745,17 +900,13 @@ procedure Day07 is
          loop
             if Same_Offset_Delta (First_Entry, Second_Entry) then
                Add_Any_Parallelograms_For
-                 (Term,
-                  First,
-                  Second,
-                  First_Entry,
-                  Second_Entry,
-                  Instructions,
-                  Additions);
+                 (Term, First_Entry, Second_Entry, Instructions, Additions);
             end if;
          end loop;
       end loop Outer;
    end Seek_And_Fix_Parallelograms;
+   --  use any relevant parallelograms to identify other locations
+   --  offset from Term
 
    function Simplified_Parallelograms
      (Definitions : String_To_Instruction_Map) return String_To_Instruction_Map
@@ -785,6 +936,8 @@ procedure Day07 is
       IO.Put_Line ("Simplified" & Additions'Image & " parallelograms");
       return Result;
    end Simplified_Parallelograms;
+   --  returns a copy of Definitions where any previously unidentified offsets
+   --  that we can identify via parallelograms have been recorded
 
    function Cleaned
      (Definitions : String_To_Instruction_Map) return String_To_Instruction_Map
@@ -801,19 +954,97 @@ procedure Day07 is
       end loop;
       return Result;
    end Cleaned;
+   --  returns a copy of Definitions where new,
+   --  previously unknown instructions have been inferred
 
    Failed_To_Find_Solution : exception;
+   --  raised when Locate_By_Sifting fails to find a solution
+
+   package String_To_Location_Maps is new
+     Ada.Containers.Indefinite_Hashed_Maps
+       (Key_Type        => String,
+        Element_Type    => Coordinate,
+        Hash            => Ada.Strings.Hash,
+        Equivalent_Keys => "=");
+   subtype String_To_Location_Map is String_To_Location_Maps.Map;
+
+   procedure Assign_Location
+     (Location        : String;
+      Definition      : Instruction;
+      Known_Locations : in out String_To_Location_Map;
+      Removal         : in out String_Set) is
+   begin
+      case Definition.Kind is
+         when Offset  =>
+            declare
+               Relative : constant Coordinate :=
+                 Known_Locations (UBS.To_String (Definition.Relative_To));
+            begin
+               Known_Locations.Insert
+                 (Location,
+                  Coordinate'
+                    (Relative.X + Definition.Dx, Relative.Y + Definition.Dy));
+            end;
+
+         when Between =>
+
+            declare
+               First  : constant Coordinate :=
+                 Known_Locations (UBS.To_String (Definition.First));
+               Second : constant Coordinate :=
+                 Known_Locations (UBS.To_String (Definition.Second));
+            begin
+               Known_Locations.Insert
+                 (Location,
+                  (Coordinate'
+                     ((First.X + Second.X) / 2, (First.Y + Second.Y) / 2)));
+            end;
+
+         when Edge    =>
+            declare
+               Midpoint : constant Coordinate :=
+                 Known_Locations (UBS.To_String (Definition.Midpoint));
+               Opposite : constant Coordinate :=
+                 Known_Locations (UBS.To_String (Definition.Opposite));
+            begin
+               Known_Locations.Insert
+                 (Location,
+                  Coordinate'
+                    (2 * Midpoint.X - Opposite.X,
+                     2 * Midpoint.Y - Opposite.Y));
+            end;
+
+         when Equal   =>
+            declare
+               Equivalents renames Definition.Equivalents;
+            begin
+               for Other of Equivalents when Known_Locations.Contains (Other)
+               loop
+                  Known_Locations.Insert
+                    (Location, Known_Locations.Element (Other));
+                  for Another of Equivalents when Other /= Another loop
+                     Known_Locations.Include
+                       (Another, Known_Locations.Element (Other));
+                     Removal.Include (Another);
+                  end loop;
+                  --  exit right away because we know it
+                  exit;
+               end loop;
+            end;
+
+         when Known   =>
+            null;
+
+      end case;
+      Removal.Insert (Location);
+   end Assign_Location;
+   --  uses Known_Locations to record Location's precise location
+   --  according to Definition.Kind. it is assumed that
+   --  the relevant location('s/s') position(s) is/are known.
 
    function Locate_By_Sifting
-     (Name : String; Definitions : String_To_Instruction_Map)
-      return Exact_Location
+     (Name : String; Definitions : String_To_Instruction_Map) return Coordinate
    is
-      package String_To_Location_Maps is new
-        Ada.Containers.Indefinite_Hashed_Maps
-          (Key_Type        => String,
-           Element_Type    => Exact_Location,
-           Hash            => Ada.Strings.Hash,
-           Equivalent_Keys => "=");
       Known_Locations   : String_To_Location_Maps.Map;
       Unknown_Locations : String_Set;
       Removal           : String_Set;
@@ -828,7 +1059,7 @@ procedure Day07 is
          Find_Location : for Location of Unknown_Locations loop
             for Definition of Definitions (Location) loop
                case Definition.Kind is
-                  when Exact   =>
+                  when Known   =>
                      Known_Locations.Insert (Location, Definition.Location);
                      Removal.Insert (Location);
                      Locations_Changed := True;
@@ -838,20 +1069,10 @@ procedure Day07 is
                      if Known_Locations.Contains
                           (UBS.To_String (Definition.Relative_To))
                      then
-                        declare
-                           Relative : constant Exact_Location :=
-                             Known_Locations
-                               (UBS.To_String (Definition.Relative_To));
-                        begin
-                           Known_Locations.Insert
-                             (Location,
-                              Exact_Location'
-                                (Relative.X + Definition.Dx,
-                                 Relative.Y + Definition.Dy));
-                           Removal.Insert (Location);
-                           Locations_Changed := True;
-                           exit Find_Location;
-                        end;
+                        Assign_Location
+                          (Location, Definition, Known_Locations, Removal);
+                        Locations_Changed := True;
+                        exit Find_Location;
                      end if;
 
                   when Between =>
@@ -861,23 +1082,10 @@ procedure Day07 is
                          Known_Locations.Contains
                            (UBS.To_String (Definition.Second))
                      then
-                        declare
-                           First  : constant Exact_Location :=
-                             Known_Locations
-                               (UBS.To_String (Definition.First));
-                           Second : constant Exact_Location :=
-                             Known_Locations
-                               (UBS.To_String (Definition.Second));
-                        begin
-                           Known_Locations.Insert
-                             (Location,
-                              (Exact_Location'
-                                 ((First.X + Second.X) / 2,
-                                  (First.Y + Second.Y) / 2)));
-                           Removal.Insert (Location);
-                           Locations_Changed := True;
-                           exit Find_Location;
-                        end;
+                        Assign_Location
+                          (Location, Definition, Known_Locations, Removal);
+                        Locations_Changed := True;
+                        exit Find_Location;
                      end if;
 
                   when Edge    =>
@@ -887,44 +1095,23 @@ procedure Day07 is
                          Known_Locations.Contains
                            (UBS.To_String (Definition.Opposite))
                      then
-                        declare
-                           Midpoint : constant Exact_Location :=
-                             Known_Locations
-                               (UBS.To_String (Definition.Midpoint));
-                           Opposite : constant Exact_Location :=
-                             Known_Locations
-                               (UBS.To_String (Definition.Opposite));
-                        begin
-                           Known_Locations.Insert
-                             (Location,
-                              Exact_Location'
-                                (2 * Midpoint.X - Opposite.X,
-                                 2 * Midpoint.Y - Opposite.Y));
-                           Removal.Insert (Location);
-                           Locations_Changed := True;
-                           exit Find_Location;
-                        end;
+                        Assign_Location
+                          (Location, Definition, Known_Locations, Removal);
+                        Locations_Changed := True;
+                        exit Find_Location;
                      end if;
 
                   when Equal   =>
                      declare
-                        Equivalents : constant String_Set :=
-                          Definition.Equivalents;
+                        Equivalents renames Definition.Equivalents;
                      begin
                         for Other of
                           Equivalents
                           when Known_Locations.Contains (Other)
                         loop
-                           Known_Locations.Insert
-                             (Location, Known_Locations.Element (Other));
-                           Removal.Insert (Location);
+                           Assign_Location
+                             (Location, Definition, Known_Locations, Removal);
                            Locations_Changed := True;
-                           for Another of Equivalents when Other /= Another
-                           loop
-                              Known_Locations.Include
-                                (Another, Known_Locations.Element (Other));
-                              Removal.Include (Another);
-                           end loop;
                            exit Find_Location;
                         end loop;
                      end;
@@ -949,6 +1136,8 @@ procedure Day07 is
             IO.New_Line;
          end if;
       end loop;
+
+      -- nothing after this should happen; it's a bad situation
       IO.Put_Line ("Early termination");
       IO.Put_Line ("Known locations");
       for Cursor in Known_Locations.Iterate loop
@@ -964,11 +1153,15 @@ procedure Day07 is
       end loop;
       Put_Definitions (Definitions);
       raise Failed_To_Find_Solution with Name;
-   end Locate_By_Sifting;
 
-   Shovel_Location : constant Exact_Location :=
+   end Locate_By_Sifting;
+   --  locates by looking for equivalent locations and assigning them;
+   --  apply Cleaned to the Definitions before performing this, or
+   --  it will probably fail to find a solution
+
+   Shovel_Location : constant Coordinate :=
      Locate ("SHOVEL", Definitions, []).Location;
-   X_Location      : constant Exact_Location :=
+   X_Location      : constant Coordinate :=
      Locate_By_Sifting ("X", Cleaned (Definitions));
 
 begin
