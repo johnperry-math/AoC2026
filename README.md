@@ -404,3 +404,60 @@ See the second item under **Unusual tools**.
 It's not a hard problem, and if I hadn't been distracted
 then I might have knocked it out much more quickly,
 especially Part 1.
+
+### Day 11: Sprawling Warehouse
+
+You need to grab the official North Pole hard copy of π.
+Aside from the fact that you have to obtain it,
+ot has absolutely nothing to do with these puzzles or this Advent of Code.
+Whatevs, as the kiddies say -- or used to, and will one day again -- or ought to.
+
+To find the hard copy -- the ordinary computer has broken down due to
+a series of improbable events --
+you are given a copy of the logistics software that was written for
+a very primitive computer.
+
+In part 1, you input the item number 2026 to learn what the location should be.
+
+In part 2, you head to that location and discover not the number pi
+but a manual (surprise, surprise, and what a coincidence, eh?) that
+the software takes as input **not** the item number but rather the location.
+Since you know the item number but not the location,
+you'll have to reverse engineer it.
+
+#### Unusual tools
+
+Intervals! It turns out when you play with the input even a little that
+the numbers are almost all consecutive.
+
+#### Experience
+
+I ❤️ 💖 ❤️ this kind of problem, so to encounter it on day 11 was just great.
+
+### Day 12: Unfathomable Workshop
+
+You finally pull into the final station, but you have to carry the supplies
+across the warehouse.
+It's a ridiculously large warehouse, so large that it's defined recursively.
+
+In part 1, you determine the minimum number of steps necessary
+to get from the left-hand side of the warehouse to the right-hand side.
+It's... frighteningly large.
+
+Part 2 is the usual end-of-event freebie.
+
+#### Unusual tools
+
+* A lot of explorations by hand.
+* I guess I'm using Dijkstra's algorithm, or something similar to it,
+  because I switch immediately from the maze definition of the graph to
+  a definition in terms of paths from one edge to another.
+
+#### Experience
+
+I'm rather pleased that I figured out how to solve it very quickly,
+but implementing it was a bear.
+Maybe it's because I'm getting over a cold, but I just didn't have
+that much fun with this puzzle.
+I kept thinking about it, working on it a little, then walking away,
+which is **very** unusual for me -- normally I can't walk away from a puzzle.

@@ -1,3 +1,5 @@
+--  2026 Advent of Code in Ada, day 10: icy expanse
+
 pragma Ada_2022;
 
 with Ada.Containers.Indefinite_Vectors;
@@ -16,6 +18,10 @@ procedure Day11 is
      (if Debugging then "example.txt" else "input.txt");
 
    package Big_IO is new IO.Integer_IO (Num => Big_Number);
+
+   --  ----------------------------------------------------------------------
+   --  SECTION the command set
+   --  ----------------------------------------------------------------------
 
    type Instruction_Kind is (Incr, Decr, Incr_If, Decr_If);
 
@@ -39,6 +45,10 @@ procedure Day11 is
         Element_Type => Instruction);
    subtype Instruction_List is Instruction_Lists.Vector;
 
+   --  ----------------------------------------------------------------------
+   --  SECTION I/O
+   --  ----------------------------------------------------------------------
+
    Invalid_Input : exception;
 
    function Read_Input (Filename : String) return Instruction_List is
@@ -54,6 +64,8 @@ procedure Day11 is
             Smaller         : Boolean;
             New_Instruction : Instruction := (Incr, 0);
          begin
+            --  if it starts with `a` then it's an increase; otherwise
+            --  it's a decrease
             if Line (7) = 'a' then
                Big_IO.Get (Line (13 .. Line'Last), Offset, Position);
                Position := @ + 9;
@@ -63,6 +75,7 @@ procedure Day11 is
                Position := @ + 15;
                New_Instruction := (Kind => Decr, Offset => Offset);
             end if;
+            --  check for conditional command
             if Position < Line'Length then
                if Line (Position) = '<' then
                   Smaller := True;
@@ -118,6 +131,10 @@ procedure Day11 is
 
    Instructions : constant Instruction_List := Read_Input (Filename);
 
+   --  ----------------------------------------------------------------------
+   --  SECTION part 1: forward evaluation of the instructions
+   --  ----------------------------------------------------------------------
+
    function Evaluate
      (Instructions : Instruction_List; Initial_Value : Big_Number)
       return Big_Number
@@ -160,6 +177,10 @@ procedure Day11 is
       end loop;
       return Result;
    end Evaluate;
+
+   --  ----------------------------------------------------------------------
+   --  SECTION part 2: backward un-evaluation of the instructions
+   --  ----------------------------------------------------------------------
 
    function Unevaluate_Incr
      (Values : Interval; Offset : Big_Number) return Interval
@@ -338,6 +359,8 @@ procedure Day11 is
       end loop;
       return Result;
    end Simplified;
+   --  simplifies Intervals by sorting them, then combining the ones
+   --  that adjoin overlap
 
    function Unevaluated_Size
      (Value : Big_Number; Instructions : Instruction_List) return Big_Number
@@ -347,11 +370,8 @@ procedure Day11 is
       Result  : Big_Number := 0;
    begin
       for Instruction of reverse Instructions loop
-         --  Put_Instruction (Instruction);
-         --  IO.New_Line;
          Temp.Clear;
          for Value of Current loop
-            --  IO.Put ("   " & Value'Image & " ->");
             case Instruction.Kind is
                when Incr    =>
                   Temp.Append (Unevaluate_Incr (Value, Instruction.Offset));
@@ -382,22 +402,17 @@ procedure Day11 is
                   end if;
 
             end case;
-            --  for Each of Temp loop
-            --     IO.Put (Each'Image & " ");
-            --  end loop;
-            --  IO.New_Line;
          end loop;
          Current := Simplified (Temp);
-         --  for Each of Current loop
-         --     IO.Put (Each'Image);
-         --  end loop;
-         --  IO.New_Line;
       end loop;
       for Each of Current loop
          Result := @ + Each.Length;
       end loop;
       return Result;
    end Unevaluated_Size;
+   --  determines the number of values that will produce Value
+   --  when fed to Instructions. uses a reverse loop to determine this
+   --  by un-applying Value to the instructions.
 
 begin
    IO.Put_Line
