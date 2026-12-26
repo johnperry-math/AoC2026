@@ -18,6 +18,9 @@ We're back to alliterative titles this year!
   * 🌋 [Day 7: Lava Flows](#-day-7-lava-flows)
   * 🔑 [Day 8: Word Pass](#-day-8-word-pass)
   * ➿ [Day 9: Peaceful Parlor](#-day-9-peaceful-parlor)
+  * 💎 [Day 10: Icy Expanse](#-day-10-icy-expanse)
+  * 🏗️ [Day 11: Sprawling Warehouse](#️-day-11-sprawling-warehouse)
+  * ₪ [Day 12: Unfathomable Workshop](#-day-12-unfathomable-workshop)
 
 ## Problems in order of appearance
 
@@ -379,7 +382,7 @@ As someone once said -- or ought to have:
 
 Make of that what you will.
 
-### Day 10: Icy Expanse
+### 💎 Day 10: Icy Expanse
 
 A frozen lake. Robots harvesting time crystals. No one really knows why. (Really, that's what the puzzle says.)
 
@@ -405,7 +408,7 @@ It's not a hard problem, and if I hadn't been distracted
 then I might have knocked it out much more quickly,
 especially Part 1.
 
-### Day 11: Sprawling Warehouse
+### 🏗️ Day 11: Sprawling Warehouse
 
 You need to grab the official North Pole hard copy of π.
 Aside from the fact that you have to obtain it,
@@ -419,9 +422,10 @@ a very primitive computer.
 
 In part 1, you input the item number 2026 to learn what the location should be.
 
-In part 2, you head to that location and discover not the number pi
+In part 2, you head to that location and discover not the number π
 but a manual (surprise, surprise, and what a coincidence, eh?) that
-the software takes as input **not** the item number but rather the location.
+tells you the software takes as input **not** the item number
+but rather the location.
 Since you know the item number but not the location,
 you'll have to reverse engineer it.
 
@@ -434,7 +438,7 @@ the numbers are almost all consecutive.
 
 I ❤️ 💖 ❤️ this kind of problem, so to encounter it on day 11 was just great.
 
-### Day 12: Unfathomable Workshop
+### ₪ Day 12: Unfathomable Workshop
 
 You finally pull into the final station, but you have to carry the supplies
 across the warehouse.
