@@ -1,4 +1,4 @@
---  2026 Advent of Code in Ada, day 02: Fulminating Farmland
+--  2026 Advent of Code in Ada, day 03: foggy forest
 
 pragma Ada_2022;
 

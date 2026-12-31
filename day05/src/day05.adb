@@ -1,4 +1,4 @@
---  2026 Advent of Code in Ada, day 01: Dusty Shed
+--  2026 Advent of Code in Ada, day 05: rhythmic factory
 
 pragma Ada_2022;
 
