@@ -1,16 +1,19 @@
+--  2026 Advent of Code in Ada, day 06: Obscured Airfield
+
 pragma Ada_2022;
 
-with Ada.Containers;
---  with Ada.Containers.Bounded_Synchronized_Queues;
 with Ada.Containers.Ordered_Maps;
 with Ada.Containers.Ordered_Sets;
---  with Ada.Containers.Synchronized_Queue_Interfaces;
 with Ada.Text_IO;
 
 procedure Day06 is
 
    package IO renames Ada.Text_IO;
    package Positive_IO is new IO.Integer_IO (Num => Positive);
+
+   --  ----------------------------------------------------------------------
+   --  SECTION essential constants and types
+   --  ----------------------------------------------------------------------
 
    Doing_Example : constant Boolean := False;
 
@@ -25,6 +28,32 @@ procedure Day06 is
         Element_Type => Positive_Set,
         "="          => Positive_Sets."=");
    subtype Positive_Map is Positive_Maps.Map;
+
+   type Location is record
+      Row, Col : Positive;
+   end record;
+
+   Bad_Value : exception;
+
+   type Untangled_Wires is
+     array (Integer range <>, Integer range <>) of Positive;
+
+   function Find (Value : Positive; Grid : Untangled_Wires) return Location is
+   begin
+      for Row in Grid'Range (1) loop
+         for Col in Grid'Range (2) loop
+            if Grid (Row, Col) = Value then
+               return Location'(Row, Col);
+            end if;
+         end loop;
+      end loop;
+      raise Bad_Value with Value'Image;
+   end Find;
+   --  find Value in Grid and return its Location
+
+   --  ----------------------------------------------------------------------
+   --  SECTION I/O
+   --  ----------------------------------------------------------------------
 
    function Read_Input return Positive_Map is
       Input    : IO.File_Type;
@@ -59,16 +88,34 @@ procedure Day06 is
       return Result;
    end Read_Input;
 
+   procedure Put_Grid (Grid : Untangled_Wires) is
+   begin
+      for Row in Grid'Range (1) loop
+         for Col in Grid'Range (2) loop
+            Positive_IO.Put (Grid (Row, Col), 5);
+         end loop;
+         IO.New_Line;
+      end loop;
+   end Put_Grid;
+   --  proved useful when debugging
+
+   pragma Unreferenced (Put_Grid);
+
    Tangle : constant Positive_Map := Read_Input;
 
-   type Sorting is record
+   --  ----------------------------------------------------------------------
+   --  SECTION node Classification / Identification
+   --  ----------------------------------------------------------------------
+
+   type Classification is record
       Corners, Edge_Points, Interior_Points : Positive_Set;
    end record;
+   --
 
    Wrecked_Connections : exception;
 
-   function Sorted_Nodes (Tangle : Positive_Map) return Sorting is
-      Result      : Sorting;
+   function Idenfity_Node_Type (Tangle : Positive_Map) return Classification is
+      Result      : Classification;
       Location    : Positive;
       Connections : Natural;
    begin
@@ -96,28 +143,40 @@ procedure Day06 is
          end case;
       end loop;
       return Result;
-   end Sorted_Nodes;
-
-   type Untangled_Wires is
-     array (Integer range <>, Integer range <>) of Positive;
+   end Idenfity_Node_Type;
+   --  sorts nodes coarsely into its respective type
 
    Invalid_Direction : exception;
+   --  should never be raised, but if it is, then both dimensions of a "nudge"
+   --  of a location has been assigned a value other than -1 or 1 in both
+
+   --  ----------------------------------------------------------------------
+   --  SECTION attempt to untangle recursively (currently broken)
+   --  ----------------------------------------------------------------------
 
    procedure Insert (Outer : in out Untangled_Wires; Inner : Untangled_Wires)
    is
+      Transpose : constant Boolean :=
+        not (Tangle (Inner (1, 2)).Contains (Outer (1, 2))
+             and then Tangle (Inner (2, 1)).Contains (Outer (2, 1)));
    begin
       for Row in Inner'Range (1) loop
          for Col in Inner'Range (2) loop
-            Outer (Row + 1, Col + 1) := Inner (Row, Col);
+            if Transpose then
+               Outer (Col + 1, Row + 1) := Inner (Row, Col);
+            else
+               Outer (Row + 1, Col + 1) := Inner (Row, Col);
+            end if;
          end loop;
       end loop;
    end Insert;
+   --  embeds Inner into Outer, starting at location (2,2)
 
    function Untangle_Recursive
      --  BROKEN; produces incorrect map
      --  with correct center
      (Original_Tangle : Positive_Map;
-      Classification  : Sorting;
+      Node_Types      : Classification;
       First, Second   : Positive;
       Length          : Positive) return Untangled_Wires
    is
@@ -130,7 +189,7 @@ procedure Day06 is
       function Is_Bad_Continuation (Number : Positive) return Boolean
       is (Number = First
           or else Done.Contains (Number)
-          or else Classification.Interior_Points.Contains (Number));
+          or else Node_Types.Interior_Points.Contains (Number));
       function Is_Good_Continuation (Number : Positive) return Boolean
       is (not Is_Bad_Continuation (Number));
    begin
@@ -154,7 +213,7 @@ procedure Day06 is
                Current := Connection;
                Result (Row, Col) := Current;
                Done.Insert (Current);
-               if Classification.Corners.Contains (Current) then
+               if Node_Types.Corners.Contains (Current) then
                   if DRow = 1 then
                      DRow := 0;
                      DCol := 1;
@@ -202,7 +261,7 @@ procedure Day06 is
                Temp :=
                  Untangle_Recursive
                    (Tangle,
-                    Sorted_Nodes (Tangle),
+                    Idenfity_Node_Type (Tangle),
                     New_First,
                     New_Second,
                     Length - 2);
@@ -213,30 +272,33 @@ procedure Day06 is
       return Result;
    end Untangle_Recursive;
 
-   Classification : constant Sorting := Sorted_Nodes (Tangle);
-   Length         : constant Positive :=
-     Positive (Classification.Edge_Points.Length) / 4 + 2;
-   First          : constant Positive := Classification.Corners.First_Element;
+   --  ----------------------------------------------------------------------
+   --  SECTION attempt to untangle iteratively, via classification
+   --  ----------------------------------------------------------------------
+
+   Classified_Nodes : constant Classification := Idenfity_Node_Type (Tangle);
+   Grid_Length      : constant Positive :=
+     Positive (Classified_Nodes.Edge_Points.Length) / 4 + 2;
 
    function Untangle_With_Classification
-     (Neighbors : Positive_Map; Classification : Sorting)
+     (Neighbors : Positive_Map; Node_Type : Classification)
       return Untangled_Wires
    is
-      Result : Untangled_Wires (1 .. Length, 1 .. Length);
+      Result : Untangled_Wires (1 .. Grid_Length, 1 .. Grid_Length);
    begin
-      Result (1, 1) := Classification.Corners.First_Element;
+      Result (1, 1) := Node_Type.Corners.First_Element;
       Result (1, 2) := Neighbors (Result (1, 1)).First_Element;
       --  get the top edge
       for Col in 3 .. Result'Last (2) loop
          declare
             Current    : constant Positive := Result (1, Col - 1);
             Candidates : Positive_Set :=
-              Neighbors (Current).Intersection (Classification.Edge_Points)
+              Neighbors (Current).Intersection (Node_Type.Edge_Points)
                 .Difference ([Result (1, Col - 2)]);
          begin
             if Candidates.Is_Empty then
                Candidates :=
-                 Neighbors (Current).Intersection (Classification.Corners);
+                 Neighbors (Current).Intersection (Node_Type.Corners);
             end if;
             Result (1, Col) := Candidates.First_Element;
          end;
@@ -262,27 +324,26 @@ procedure Day06 is
       end loop;
       return Result;
    end Untangle_With_Classification;
+   --  untangles by determining the top edge, then for each column
+   --  working out the first element of that column, then working out the rest
+   --  by looking up and left
 
-   Untangled : Untangled_Wires (1 .. Length, 1 .. Length) :=
-     Untangle_With_Classification (Tangle, Classification);
+   --  Untangled : Untangled_Wires (1 .. Grid_Length, 1 .. Grid_Length) :=
+   --    Untangle_With_Classification (Tangle, Classified_Nodes);
 
-   type Location is record
-      Row, Col : Positive;
-   end record;
+   First_Corner   : constant Positive :=
+     Classified_Nodes.Corners.First_Element;
+   First_Neighbor : constant Positive := Tangle (First_Corner).First_Element;
+   Rec_Untangled  :
+     constant Untangled_Wires (1 .. Grid_Length, 1 .. Grid_Length) :=
+       Untangle_Recursive
+         (Tangle, Classified_Nodes, First_Corner, First_Neighbor, Grid_Length);
+   Iter_Untangled : constant Untangled_Wires :=
+     Untangle_With_Classification (Tangle, Classified_Nodes);
 
-   Bad_Value : exception;
-
-   function Find (Value : Positive; Grid : Untangled_Wires) return Location is
-   begin
-      for Row in Grid'Range (1) loop
-         for Col in Grid'Range (2) loop
-            if Grid (Row, Col) = Value then
-               return Location'(Row, Col);
-            end if;
-         end loop;
-      end loop;
-      raise Bad_Value with Value'Image;
-   end Find;
+   --  ----------------------------------------------------------------------
+   --  SECTION part 2: geometric transformations to orient grid correctly
+   --  ----------------------------------------------------------------------
 
    function Flipped_Horizontally
      (Input : Untangled_Wires) return Untangled_Wires
@@ -324,24 +385,30 @@ procedure Day06 is
       DRow, DCol : Integer;
    end record;
 
-begin
-   IO.Put_Line
-     ("Middle light's ID is"
-      & Untangled (Length / 2 + 1, Length / 2 + 1)'Image);
-   declare
-      P1             : Location := Find (1, Untangled);
-      P2             : Location := Find (2, Untangled);
-      P3             : Location := Find (3, Untangled);
-      Diff_12        : Location_Diff := (P1.Row - P2.Row, P1.Col - P2.Col);
-      Diff_13        : Location_Diff := (P1.Row - P3.Row, P1.Col - P3.Col);
-      Diff_23        : Location_Diff := (P2.Row - P3.Row, P2.Col - P3.Col);
+   procedure Reposition_Grid (Grid : Untangled_Wires) is
+      Untangled : Untangled_Wires := Grid;
+
+      --  positions of lights 1, 2, and 3
+      P1 : Location := Find (1, Untangled);
+      P2 : Location := Find (2, Untangled);
+      P3 : Location := Find (3, Untangled);
+
+      --  current offsets from lights 1 to 2, 1 to 3, and 2 to 3
+      Diff_12 : Location_Diff := (P1.Row - P2.Row, P1.Col - P2.Col);
+      Diff_13 : Location_Diff := (P1.Row - P3.Row, P1.Col - P3.Col);
+      Diff_23 : Location_Diff := (P2.Row - P3.Row, P2.Col - P3.Col);
+
+      --  desired offsets from lights 1 to 2, 1 to 3, and 2 to 3
       Expectation_12 : constant Location_Diff := (18, -29);
       Expectation_13 : constant Location_Diff := (-9, -5);
       Expectation_23 : constant Location_Diff := (-27, 24);
+
    begin
       --  i check all of the following in case some of the values are the same
+
+      --  try a rotation if necessary
       --  NOTE: my data didn't require rotation, so
-      --  i may have done something wrong here
+      --  i may have done something wrong here for the general case
       if abs (Diff_12.DRow) /= abs (Expectation_12.DRow)
         or else abs (Diff_12.DCol) /= abs (Expectation_12.DCol)
         or else abs (Diff_13.DRow) /= abs (Expectation_13.DRow)
@@ -357,6 +424,8 @@ begin
          Diff_13 := (P1.Row - P3.Row, P1.Col - P3.Col);
          Diff_23 := (P2.Row - P3.Row, P2.Col - P3.Col);
       end if;
+
+      --  try a vertical flip if necessary
       if Diff_12.DRow * Expectation_12.DRow < 0 then
          Untangled := Flipped_Vertically (Untangled);
          P1 := Find (1, Untangled);
@@ -366,6 +435,8 @@ begin
          Diff_13 := (P1.Row - P3.Row, P1.Col - P3.Col);
          Diff_23 := (P2.Row - P3.Row, P2.Col - P3.Col);
       end if;
+
+      --  try a horizontal flip if necessary
       if Diff_12.DCol * Expectation_12.DCol < 0 then
          Untangled := Flipped_Horizontally (Untangled);
          P1 := Find (1, Untangled);
@@ -375,6 +446,8 @@ begin
          Diff_13 := (P1.Row - P3.Row, P1.Col - P3.Col);
          Diff_23 := (P2.Row - P3.Row, P2.Col - P3.Col);
       end if;
+
+      --  now we hope everyone's in the right place...
       P1 := Find (1, Untangled);
       P2 := Find (2, Untangled);
       P3 := Find (3, Untangled);
@@ -389,5 +462,16 @@ begin
             & ","
             & Integer'Image (P2026.Col - Col_Offset));
       end;
-   end;
+   end Reposition_Grid;
+
+begin
+   --  part 1
+   IO.Put_Line
+     ("Middle light's ID is"
+      & Rec_Untangled (Grid_Length / 2 + 1, Grid_Length / 2 + 1)'Image);
+   --  part 2, recursively
+   IO.Put_Line ("Part 2, done recursively");
+   Reposition_Grid (Rec_Untangled);
+   IO.Put_Line ("Part 2, done iteratively");
+   Reposition_Grid (Iter_Untangled);
 end Day06;

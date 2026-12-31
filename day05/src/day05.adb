@@ -1,3 +1,5 @@
+--  2026 Advent of Code in Ada, day 01: Dusty Shed
+
 pragma Ada_2022;
 
 with Ada.Containers.Ordered_Sets;
@@ -11,11 +13,29 @@ procedure Day05 is
 
    package IO renames Ada.Text_IO;
 
+   --  ----------------------------------------------------------------------
+   --  SECTION essential types and constants
+   --  ----------------------------------------------------------------------
+
    Doing_Example : constant Boolean := False;
+
+   --  ----------------------------------------------------------------------
+   --  SUBSECTION the basic types
+   --  ----------------------------------------------------------------------
+
+   type Machine_Number is range 0 .. 2 ** 64 - 1;
+   package MN_IO is new IO.Integer_IO (Num => Machine_Number);
+
+   package Mach_Num_Sets is new
+     Ada.Containers.Ordered_Sets (Element_Type => Machine_Number);
+   subtype Mach_Num_Set is Mach_Num_Sets.Set;
+
+   Octal_Test       : constant Machine_Number := 27;
+   Replacement_Test : constant Machine_Number := 13345369;
 
    type Functionality is (Append, Backspace, Divide, Multiply, Octal, Replace);
 
-   subtype Digit is Natural range 0 .. 9;
+   subtype Digit is Machine_Number range 0 .. 9;
 
    type Microwave_Button (Kind : Functionality := Backspace) is record
       case Kind is
@@ -36,8 +56,15 @@ procedure Day05 is
       end case;
    end record;
 
-   type Machine_Number is range 0 .. 2 ** 64 - 1;
-   package MN_IO is new IO.Integer_IO (Num => Machine_Number);
+   package Button_Lists is new
+     Ada.Containers.Vectors
+       (Index_Type   => Positive,
+        Element_Type => Microwave_Button);
+   subtype Button_List is Button_Lists.Vector;
+
+   --  ----------------------------------------------------------------------
+   --  SUBSECTION implementations of each button
+   --  ----------------------------------------------------------------------
 
    function To_Octal (Value : Machine_Number) return Machine_Number is
       Result : Machine_Number;
@@ -107,16 +134,11 @@ procedure Day05 is
       return (if Result <= 9999 then Result else Input);
    end Apply_With_At_Most_Four_Digits;
 
-   Octal_Test       : constant Machine_Number := 27;
-   Replacement_Test : constant Machine_Number := 13345369;
-
-   package Button_Lists is new
-     Ada.Containers.Vectors
-       (Index_Type   => Positive,
-        Element_Type => Microwave_Button);
-   subtype Button_List is Button_Lists.Vector;
-
    Invalid_Button : exception;
+
+   --  ----------------------------------------------------------------------
+   --  SECTION I/O
+   --  ----------------------------------------------------------------------
 
    function Read_Input return Button_List is
       Input    : IO.File_Type;
@@ -194,13 +216,14 @@ procedure Day05 is
 
    Buttons : Button_List := Read_Input;
 
-   package Natural_Sets is new
-     Ada.Containers.Ordered_Sets (Element_Type => Machine_Number);
+   --  ----------------------------------------------------------------------
+   --  SECTION Part 1
+   --  ----------------------------------------------------------------------
 
    function Num_Nums_Avail_3_Presses
      (Buttons : Button_List) return Machine_Number
    is
-      Options : Natural_Sets.Set;
+      Options : Mach_Num_Set;
    begin
       for First_Press in Buttons.First_Index .. Buttons.Last_Index loop
          declare
@@ -238,6 +261,10 @@ procedure Day05 is
       return Options'Reduce ("+", 0);
    end Num_Nums_Avail_3_Presses;
 
+   --  ----------------------------------------------------------------------
+   --  SECTION Part 2
+   --  ----------------------------------------------------------------------
+
    package Sequence_Queue_Interfaces is new
      Ada.Containers.Synchronized_Queue_Interfaces
        (Element_Type => Button_List);
@@ -255,59 +282,15 @@ procedure Day05 is
          Result := Sequence;
          Result.Append (Option);
          Queue.Enqueue (Result);
-         --  case Kind is
-         --     when Append    =>
-         --        for Num in Digit loop
-         --           Result := Sequence;
-         --           Result.Append (Microwave_Button'(Append, Num));
-         --           Queue.Enqueue (Result);
-         --        end loop;
-
-         --     when Backspace =>
-         --        Result := Sequence;
-         --        Result.Append (Microwave_Button'(Kind => Backspace));
-         --        Queue.Enqueue (Result);
-
-         --     when Divide    =>
-         --        for Num in 1 .. 9 loop
-         --           Result := Sequence;
-         --           Result.Append (Microwave_Button'(Divide, Num));
-         --           Queue.Enqueue (Result);
-         --        end loop;
-
-         --     when Multiply  =>
-         --        for Num in 1 .. 9 loop
-         --           Result := Sequence;
-         --           Result.Append (Microwave_Button'(Multiply, Num));
-         --           Queue.Enqueue (Result);
-         --        end loop;
-
-         --     when Octal     =>
-         --        Result := Sequence;
-         --        Result.Append (Microwave_Button'(Kind => Octal));
-         --        Queue.Enqueue (Result);
-
-         --     when Replace   =>
-         --        for Target in Digit loop
-         --           for Replacement in Digit loop
-         --              Result := Sequence;
-         --              Result.Append
-         --                (Microwave_Button'
-         --                   (Kind        => Replace,
-         --                    Target      => Target,
-         --                    Replacement => Replacement));
-         --              Queue.Enqueue (Result);
-         --           end loop;
-         --        end loop;
-         --  end case;
       end loop;
    end Extend_And_Enqueue;
+   --  extends Sequence by each item in Options, then adds it to Queue
 
    function Num_Nums_Avail_Any_Presses
      (Buttons : Button_List) return Machine_Number
    is
       To_Do                : Sequence_Queue;
-      Options              : Natural_Sets.Set;
+      Options              : Mach_Num_Sets.Set;
       Pointless_Iterations : Natural := 0;
       Termination          : constant Natural := 100_000;
    begin
@@ -320,9 +303,7 @@ procedure Day05 is
             To_Do.Dequeue (Sequence);
             for Button of Sequence loop
                Value := Apply_With_At_Most_Four_Digits (Button, Value);
-               --  IO.Put (Button_Image (Button) & " ");
             end loop;
-            --  IO.Put_Line (":" & Value'Image);
             if Options.Contains (Value) then
                Pointless_Iterations := @ + 1;
                if Pointless_Iterations = Termination then

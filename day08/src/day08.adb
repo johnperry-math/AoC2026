@@ -1,9 +1,7 @@
+--  2026 Advent of Code in Ada, day 08: Word Pass
+
 pragma Ada_2022;
 
-with Ada.Containers;
-with Ada.Containers.Vectors;
-with Ada.Numerics;
-with Ada.Numerics.Elementary_Functions;
 with Ada.Numerics.Generic_Elementary_Functions;
 with Ada.Strings.Unbounded;
 with Ada.Text_IO;
@@ -12,6 +10,10 @@ procedure Day08 is
 
    package IO renames Ada.Text_IO;
    package Pos_IO is new IO.Integer_IO (Num => Positive);
+
+   --  ----------------------------------------------------------------------
+   --  SECTION essential constants and types
+   --  ----------------------------------------------------------------------
 
    subtype Unbounded_String is Ada.Strings.Unbounded.Unbounded_String;
    use all type Ada.Strings.Unbounded.Unbounded_String;
@@ -22,6 +24,10 @@ procedure Day08 is
    end record;
 
    Example : constant Parameters := (5, "abcde", 60, 8);
+
+   --  ----------------------------------------------------------------------
+   --  SECTION I/O
+   --  ----------------------------------------------------------------------
 
    function Read_Input return Parameters is
       Input : IO.File_Type;
@@ -48,6 +54,10 @@ procedure Day08 is
 
    Generator : constant Parameters := Read_Input;
 
+   --  ----------------------------------------------------------------------
+   --  SECTION part 1: the simple version with input as given
+   --  ----------------------------------------------------------------------
+
    function Reversed (Value : String) return String is
       Result : String (Value'Range);
    begin
@@ -62,13 +72,16 @@ procedure Day08 is
       Iteration : Positive := 1;
    begin
       while Length (Value) <= Generator.Start + Generator.Length loop
-         --  IO.Put_Line (To_String (Value));
          Value := @ & Reversed (Slice (Value, Iteration, 2 * Iteration - 1));
          Iteration := @ + 1;
       end loop;
       return
         Slice (Value, Generator.Start, Generator.Start + Generator.Length - 1);
    end Part_1;
+
+   --  ----------------------------------------------------------------------
+   --  SECTION part 2: add a ludicrously large number to the password start
+   --  ----------------------------------------------------------------------
 
    type Big_Number is range 0 .. 2 ** 64 - 1;
 
@@ -105,12 +118,12 @@ procedure Day08 is
 
    function Part_2 (Generator : Parameters) return String is
       Result : String (1 .. Generator.Length) := [others => '.'];
-      Start  : Big_Number :=
+      Start  : constant Big_Number :=
         100_000_000_000_000 + Big_Number (Generator.Start);
    begin
       for Ith in 1 .. Generator.Length loop
          declare
-            Index : Positive :=
+            Index : constant Positive :=
               Reverse_Engineer
                 (Start + Big_Number (Ith) - 1, Generator.Seed'Length);
          begin

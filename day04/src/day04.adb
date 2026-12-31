@@ -1,3 +1,5 @@
+--  2026 Advent of Code in Ada, day 01: Dusty Shed
+
 pragma Ada_2022;
 
 with Ada.Containers;
@@ -8,11 +10,43 @@ procedure Day04 is
 
    package IO renames Ada.Text_IO;
 
+   --  ----------------------------------------------------------------------
+   --  SECTION essential types and constants
+   --  ----------------------------------------------------------------------
+
    package String_Lists is new
      Ada.Containers.Indefinite_Vectors
        (Index_Type   => Positive,
         Element_Type => String);
    subtype String_List is String_Lists.Vector;
+
+   --  ----------------------------------------------------------------------
+   --  SUBSECTION constants for testing
+   --  ----------------------------------------------------------------------
+
+   Separated : constant String_List :=
+     ["rro??",
+      "?g",
+      "?g???",
+      "??r?????",
+      "??g?",
+      "??",
+      "yy?v?o",
+      "???v",
+      "b?g??",
+      "?y??v?or",
+      "????r?o",
+      "??",
+      "?????",
+      "?r??v?r"];
+
+   Concatenated : constant String :=
+     "rro???g?g?????r???????g???yy?v?o???vb?"
+     & "g???y??v?or????r?o????????r??v?r";
+
+   --  ----------------------------------------------------------------------
+   --  SECTION I/O
+   --  ----------------------------------------------------------------------
 
    function Read_Input return String_List is
       Result : String_List;
@@ -27,6 +61,10 @@ procedure Day04 is
    end Read_Input;
 
    Bar_Codes : constant String_List := Read_Input;
+
+   --  ----------------------------------------------------------------------
+   --  SECTION part 1
+   --  ----------------------------------------------------------------------
 
    function Determine_Minimum (Word : String) return Positive is
       Assignment : Character;
@@ -57,6 +95,10 @@ procedure Day04 is
       end loop;
       return Word'Length;
    end Determine_Minimum;
+   --  determines the minimum instructions needed to print Word.
+   --  accomplishes this by sliding a window of increasing lengths
+   --  across Word and seeing whether it will assign
+   --  one and only one character to each item of the window
 
    function Total_Required_Instructions (Codes : String_List) return Natural is
       Result : Natural := 0;
@@ -66,6 +108,12 @@ procedure Day04 is
       end loop;
       return Result;
    end Total_Required_Instructions;
+   --  determines the minimum number of required instructions
+   --  to print all codes
+
+   --  ----------------------------------------------------------------------
+   --  SECTION part 2
+   --  ----------------------------------------------------------------------
 
    function Concat (Codes : String_List) return String is
       Length : Natural := 0;
@@ -84,26 +132,7 @@ procedure Day04 is
          return Single_String;
       end;
    end Concat;
-
-   Separated : constant String_List :=
-     ["rro??",
-      "?g",
-      "?g???",
-      "??r?????",
-      "??g?",
-      "??",
-      "yy?v?o",
-      "???v",
-      "b?g??",
-      "?y??v?or",
-      "????r?o",
-      "??",
-      "?????",
-      "?r??v?r"];
-
-   Concatenated : constant String :=
-     "rro???g?g?????r???????g???yy?v?o???vb?"
-     & "g???y??v?or????r?o????????r??v?r";
+   --  concatenates Codes into one String
 
 begin
    IO.Put_Line ("Should be 3:" & Determine_Minimum ("rgbrgbrgbr")'Image);

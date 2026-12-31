@@ -1,4 +1,4 @@
---  2026 Advent of Code in Ada, day 10: icy expanse
+--  2026 Advent of Code in Ada, day 07: Lava Flows
 
 pragma Ada_2022;
 

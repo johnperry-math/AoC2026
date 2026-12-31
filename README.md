@@ -6,8 +6,6 @@ Because 8-9 years (out-of-order, concurrently working) of pain and suffering are
 Bad weather has prevented planes from flying to, from, and around the North Pole,
 so they're getting low on supplies. Your task is to help them with that.
 
-We're back to alliterative titles this year!
-
 * Problems in order of appearance
   * 🏚️ [Day 1: Dusty Shed](#day-1-dusty-shed)
   * 🌩️ [Day 2: Fulminating Farmland](#️-day-2-fulminating-farmland)
@@ -153,11 +151,15 @@ I implemented a recursive fill-the-grid algorithm for Part 1
 that was clearly wrong for at least some things that were not in the center,
 because I tried using it again in Part 2 and it failed.
 
-While trying to work out what I'd done wrong, I relized I could implement
+While trying to work out what I'd done wrong, I realized I could implement
 a different fill-the-grid algorithm that
 * first filled the top row,
 * then proceeded down from the top, left-to-right on each row,
   using information from the lights above and to the left.
+
+#### Update, several days after finishing
+
+I revisited the recursive fill-the-grid algorithm and found an easy fix! 😁
 
 ### 🌋 Day 7: Lava Flows
 

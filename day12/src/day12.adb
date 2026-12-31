@@ -1,4 +1,4 @@
---  2026 Advent of Code in Ada, day 10: icy expanse
+--  2026 Advent of Code in Ada, day 12: Unfathomable Workshop
 
 pragma Ada_2022;
 
@@ -448,15 +448,9 @@ procedure Day12 is
          Keys (Ith) := Room_Maps.Key (Cursor);
          Ith := @ + 1;
       end loop;
-      --  first (lowest-level) expansion
-      Width := @ * Dimension;
-      for Key of Keys loop
-         Expanded_Template := Expand (Map (Key).Expansion, Map);
-         Paths := All_Routes_Through (Expanded_Template, Width);
-         Current.Include (Key, (Map (Key).Expansion, Paths));
-      end loop;
-      --  loop through next 8 recursions
-      for Ith in 1 .. 8 loop
+      --  loop through 9 recursions
+      Current := Map;
+      for Ith in 1 .. 9 loop
          Width := @ * Dimension;
          IO.Put_Line ("Expanded to width" & Width'Image);
          Temp.Clear;

@@ -1,3 +1,5 @@
+--  2026 Advent of Code in Ada, day 01: Dusty Shed
+
 pragma Ada_2022;
 
 with Ada.Containers.Ordered_Maps;
@@ -9,9 +11,17 @@ procedure Day01 is
    package IO renames Ada.Text_IO;
    package Positive_IO is new IO.Integer_IO (Num => Positive);
 
+   --  ----------------------------------------------------------------------
+   --  SECTION essential types
+   --  ----------------------------------------------------------------------
+
    package Positive_Lists is new
      Ada.Containers.Vectors (Index_Type => Positive, Element_Type => Positive);
    subtype Positive_List is Positive_Lists.Vector;
+
+   --  ----------------------------------------------------------------------
+   --  SECTION I/O
+   --  ----------------------------------------------------------------------
 
    function Read_Input return Positive_List is
       Result : Positive_List;
@@ -33,12 +43,16 @@ procedure Day01 is
 
    IDs : Positive_List := Read_Input;
 
+   --  ----------------------------------------------------------------------
+   --  SECTION Parts 1 and 2
+   --  ----------------------------------------------------------------------
+
    type Frequency_Products is record
       Least, Most : Natural := 1;
    end record;
 
    function Parts_1_And_2
-     (IDs : Positive_List; Number : Positive) return Frequency_Products
+     (IDs : Positive_List; Number : Positive := 3) return Frequency_Products
    is
       package Positive_To_Positive_Maps is new
         Ada.Containers.Ordered_Maps
@@ -98,8 +112,11 @@ procedure Day01 is
       end loop;
       return Result;
    end Parts_1_And_2;
+   --  determines the products of both the most and the least frequent values
+   --  of IDs; use Number to change the number of values used to determine
+   --  the product
 
-   Solutions : constant Frequency_Products := Parts_1_And_2 (IDs, 3);
+   Solutions : constant Frequency_Products := Parts_1_And_2 (IDs);
 
 begin
    IO.Put_Line
